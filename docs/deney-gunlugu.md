@@ -31,6 +31,9 @@ Kayıt silinmez; geçersiz kalırsa başına "geçersiz: incident-log #N" yazıl
 | D-7 | 2026-12-01 | Optimal kuranın kararlılığı | katılımcı bootstrap'inde ana optimum yinelemelerin 0.4325'inde optimum; örnek dışı kazanç 0.5388 (örnek içi 1.0418) |
 | D-8 | 2026-12-01 | Yerel arama, N=8 gerçek veri | bütçe 150: optimumu bulan tohum — tepe tırmanma 15/20, tavlama 10/20, rastgele arama 7/20 |
 | D-9 | 2026-12-01 | Yerel arama, SENTETİK N=16/32/64 | iki yerel arama eşit bütçeli rastgele aramayı her hücrede 25/25 geçiyor; tavlama tepe tırmanmadan iyi değil |
+| D-10 | 2026-12-01 | Baylı kura araması ve öneri arayüzü sağlaması | N=8 D-6 ile özdeş (28.154561); N=6 (A1–A6, 2 bay) 135 kurada en yüksek 20.199386 (ortalama 19.751127); A1,A2 seri başıyla 6 kurada 20.015447 |
+| D-11 | 2026-12-02 | Faz 3 RL vs sezgisel, N=8 gerçek veri | masked_dqn ve maskable_ppo bütçe 500'de 9/10 ve 10/10 optimuma ulaşıyor; tepe tırmanma 150'de 9/10, 500'de 10/10 ve 100× hızlı |
+| D-12 | 2026-12-02 | Faz 3 RL vs sezgisel, SENTETİK N=16/32 | RL rastgele aramayı geçiyor ama tüm hücrelerde (0/5) ve eşit sürede tepe tırmanmanın gerisinde kalıyor |
 
 ## Kayıtlar
 
@@ -160,9 +163,7 @@ Ortak notlar (D-1 … D-5):
 
 Ortak notlar (D-6 … D-9, Faz 2):
 
-- **Commit:** kayıtlar `db2068b` + commit edilmemiş çalışma ağacı üzerinde koşuldu (2026-12-01);
-  sayıları üreten modüller (`winprob`, `objective`, `exhaustive`, `stability`, `synthetic`,
-  `localsearch`) o hash'te yoktur. Kod commit edilince bu satır o hash ile güncellenir.
+- **Commit:** `ded3554` (2026-12-01; Faz 2 modülleri ve testleri bu commit'te kayıtlıdır).
 - **Eşleşme değeri:** anket ortalaması (K-6); model araya girmez. Duyarlılık = kişi başına ilk yanıt.
 - **Kazanma olasılığı VARSAYIMDIR (K-7):** `p(a yener b) = lojistik(k × (overall_a − overall_b))`;
   maç sonucu verisi yoktur, k kestirilemez. Ana satır k=2. `overall` nesnel güç değil, 10
@@ -261,4 +262,47 @@ Ortak notlar (D-6 … D-9, Faz 2):
 
 - **Sonuç — tavlama − tepe tırmanma, eşli (ort ± sd; tavlamanın iyi / eşit / kötü olduğu koşu):** N=16: −0.1782 ± 0.2337 (4 / 0 / 21) ve −0.0900 ± 0.1190 (2 / 2 / 21); N=32: −0.1507 ± 0.4864 (10 / 0 / 15) ve +0.0961 ± 0.4061 (17 / 0 / 8); N=64: −0.2430 ± 1.0216 (14 / 0 / 11) ve −0.0921 ± 0.8931 (10 / 0 / 15) — sırasıyla bütçe 2 000 ve 10 000.
 - **Yorum:** Sentetik örneklerde iki yerel arama da eşit bütçeli rastgele aramayı her hücrede 25 koşunun 25'inde geçer; maç başına kazanç sporcu sayısıyla artarken rastgele aramanınki azalır. Tavlama tepe tırmanmadan iyi değildir (altı hücrenin beşinde ortalama fark negatif) — bu yalnız bu sabit, ayarlanmamış çizelge için geçerlidir. Kesin optimum bilinmediği için "optimuma yakın" denemez; yalnız "rastgele aramadan iyi" denir. Sonuç tek bir üreteç parametre kümesine dayanır ve **sentetiktir; gerçek 8 sporcuya ya da gerçek turnuvaya mal edilmez.**
+
+### D-10 · 2026-12-01 · Baylı kura araması ve öneri arayüzü sağlaması
+
+- **Soru:** Bay (bye) desteği eklendikten sonra `N=8` sonucu değişmeden korunuyor mu; gerçek anket alt kümesinde (`N=6`, 2 bay) kısıtsız ve seri başı (`A1,A2`) bay önceliğiyle kura puanları nasıl?
+- **Komut:** `uv run python -m kyokushinai.recommend recommend`, `uv run python -m kyokushinai.recommend score --bracket "((A1 A2) (A4 A7)) ((A3 A5) (A6 A8))"`, `uv run python -m kyokushinai.recommend recommend --athletes A1,A2,A3,A4,A5,A6` ve `--seeds A1,A2`
+- **Commit / veri:** `ded3554` + commit edilmemiş çalışma ağacı · `data/anon/` (`survey_mean`, K-6)
+- **Tohum(lar):** yok (N <= 8 için tam arama deterministiktir)
+- **Bölme / protokol:** bölme yok; `k=2` (varsayım, K-7), eşit tur ağırlığı (K-8). Çıktılar **seyir zevki vekil (proxy) puanıdır** (K-10); seyirci sayısı tahmin edilmez.
+- **Taban:** rastgele geçerli kura (tam arama ortalaması; N=8'de 315 kura, N=6 kısıtsızda 135 kura, N=6 `seeds=A1,A2`'de 6 kura)
+- **Sonuç:**
+  - `N=8` (`A1–A8`, 0 bay, 7 maç): önerilen kura `((A1 A2) (A4 A7)) ((A3 A5) (A6 A8))`, beklenen toplam 28.154561 (maç başı 4.022080), ortalama 27.265442 ± 0.330583, fark +0.889119 (maç başı +0.127017), `score` komutu sıra 1/315 (%100.00) — D-6 ile birebir özdeş.
+  - `N=6` (`A1–A6`, 2 bay, 5 maç, kısıtsız): 135 kura; en yüksek `((A1 BYE) (A2 BYE)) ((A3 A4) (A5 A6))`, toplam 20.199386 (maç başı 4.039877), ortalama 19.751127 ± 0.215246, fark +0.448259 (maç başı +0.089652); k=0'da aynı kura 37. sıradadır (regret 0.544444).
+  - `N=6` (`A1–A6`, 2 bay, `--seeds A1,A2`): 6 geçerli kura (`A1` ve `A2` ayrı yarıda ve 1. turda bay); en yüksek `((A1 BYE) (A3 A4)) ((A2 BYE) (A5 A6))`, toplam 20.015447 (maç başı 4.003089), ortalama 19.808240 ± 0.210337, fark +0.207207 (maç başı +0.041441).
+- **Yorum:** Bay desteği mevcut `N=8` (D-6) ve yerel arama (D-8) sonuçlarını değiştirmez. `N=6`'da kısıtsız optimumda iki bay zaten `A1` ve `A2`'ye giderken seri başı ayrımı (K-13) eklendiğinde geçerli kura sayısı 135'ten 6'ya düşer ve maksimum puan 0.183939 azalır. Tüm skorlar anket ölçeğinde vekil göstergedir ve `k=2` kazanma varsayımına koşulludur.
+
+### D-11 · 2026-12-02 · Faz 3 RL vs sezgisel, N=8 gerçek veri
+
+- **Soru:** Maskeli Double-DQN (`masked_dqn`) ve `sb3-contrib` `MaskablePPO`, gerçek `N=8` (`A1–A8`) üzerinde geçersiz aksiyon üretmeden tam arama optimumunu (`28.154561`) bulabiliyor mu ve sezgisellere göre ne kadar sürüyor?
+- **Komut:** `uv run python -m kyokushinai.rl_benchmark --part A`
+- **Commit / veri:** `ded3554` + commit edilmemiş çalışma ağacı · `data/anon/` (`survey_mean`, K-6)
+- **Tohum(lar):** `0..9` (`n = 10` tohum); bütçe `150` ve `500` (`Problem.score_indices` çağrısı)
+- **Bölme / protokol:** bölme yok; `k=2` (varsayım, K-7), eşit tur ağırlığı (K-8). Tek bir sabit `Problem` üzerinde örnek içi kura araması. Tüm hiperparametreler koşudan önce sabitlendi.
+- **Taban:** `exhaustive_search` optimumu `28.154561` (rastgele kura ortalaması `27.265442`); eşit bütçeli `random_search`, `hill_climb`, `simulated_annealing`
+- **Sonuç (optimum sayısı · mean_gap · mean_rank · greedy_opt · greedy_gap · ortalama süre, n = 10):**
+  - **Bütçe 150:** `random_search` 3/10 · 0.083277 · 2.40 · 0.01s | `hill_climb` 9/10 · 0.010393 · 1.10 · 0.00s | `simulated_annealing` 5/10 · 0.079013 · 3.40 · 0.00s | `masked_dqn` 6/10 · 0.041573 · 1.40 (greedy 6/10 · 0.053907) · 0.24s | `maskable_ppo` 6/10 · 0.050597 · 2.20 (greedy 0/10 · 0.347399) · 0.16s.
+  - **Bütçe 500:** `random_search` 6/10 · 0.041573 · 1.40 · 0.02s | `hill_climb` 10/10 · 0.000000 · 1.00 · 0.02s | `simulated_annealing` 8/10 · 0.020787 · 1.20 · 0.02s | `masked_dqn` 9/10 · 0.010393 · 1.10 (greedy 9/10 · 0.012514) · 0.66s | `maskable_ppo` 10/10 · 0.000000 · 1.00 (greedy 0/10 · 0.317824) · 0.53s.
+- **Yorum:** İki maskeli RL ajanı da sıfır geçersiz aksiyonla çalışır ve bütçe 500'de en iyi görülen kura olarak optimuma ulaşır (`masked_dqn` 9/10, `maskable_ppo` 10/10). Ancak `N=8`'de doğru yöntem tam aramadır; ayrıca `maskable_ppo`'nun deterministik greedy politikası 0/10 optimuma varırken `hill_climb` bütçe 150'de 9/10 ile daha başarılı ve çok daha hızlıdır.
+
+### D-12 · 2026-12-02 · Faz 3 RL vs sezgisel, SENTETİK N=16/32 (eşit çağrı ve eşit süre)
+
+- **Soru:** Örnek içi kura aramasında `masked_dqn` ve `maskable_ppo`, sentetik `N=16` ve `N=32`'de (`rho=0.7` ve `rho=0.0` duyarlılığı) hem eşit değerlendirme bütçesinde (`2 000` çağrı) hem eşit duvar saati süresinde `hill_climb` ve diğer sezgisellere göre nasıl performans gösteriyor? (**SENTETİK veri**)
+- **Komut:** `uv run python -m kyokushinai.rl_benchmark --part all` (Part B + Part C)
+- **Commit / veri:** `ded3554` + commit edilmemiş çalışma ağacı · **SENTETİK:** `SyntheticSpec(n, seed=s, rho=rho)`, `s = 0..4` (`n = 5` bağımsız örnek/hücre; akış `default_rng([n, s])`)
+- **Tohum(lar):** örnek tohumu = çözücü tohumu `0..4`; rastgele kura tabanı ayrı akışta `2 000` kura
+- **Bölme / protokol:** eşit değerlendirme bütçesi `2 000` (Part B, 4 hücre: `N ∈ {16, 32} × rho ∈ {0.7, 0.0}`); eşit duvar saati süresi `N=32, rho=0.7` üzerinde `masked_dqn` süresiyle (`5.55s`, Part C). Kesin optimum bilinmez; `k=2` varsayım (K-7).
+- **Taban:** rastgele kura (örnek başına `2 000` örneklem), eşit bütçeli `random_search` ve en güçlü sezgisel `hill_climb`
+- **Sonuç — Part B (eşit bütçe `2 000`, `n = 5`; `score · gain · z · greedy_gain · wall_s · diff_vs_hc ± sd (b/t/w)`):**
+  - `N=16, rho=0.7`: `random_search` 58.5290 · +3.0285 · z=3.270 · 0.08s · −1.2773 ± 0.3155 (0/0/5) | `hill_climb` **59.8063** · +4.3059 · z=4.674 · 0.08s | `simulated_annealing` 59.5625 · +4.0620 · z=4.413 · 0.09s · −0.2439 ± 0.2691 (1/0/4) | `masked_dqn` 59.2363 · +3.7359 · z=4.062 · g=+2.3230 · 3.45s · −0.5700 ± 0.4267 (0/0/5) | `maskable_ppo` 59.5015 · +4.0011 · z=4.334 · g=+2.9524 · 4.17s · −0.3048 ± 0.2364 (0/0/5).
+  - `N=16, rho=0.0`: `random_search` 56.6379 · +2.9221 · z=3.262 · 0.08s · −1.3537 ± 0.2026 (0/0/5) | `hill_climb` **57.9916** · +4.2758 · z=4.793 · 0.08s | `simulated_annealing` 57.7373 · +4.0215 · z=4.503 · 0.09s · −0.2543 ± 0.2911 (1/0/4) | `masked_dqn` 57.4121 · +3.6963 · z=4.133 · g=+2.9933 · 3.45s · −0.5795 ± 0.3557 (0/0/5) | `maskable_ppo` 57.5810 · +3.8652 · z=4.333 · g=+3.3691 · 4.17s · −0.4106 ± 0.2135 (0/0/5).
+  - `N=32, rho=0.7`: `random_search` 117.9804 · +4.0294 · z=3.125 · 0.11s · −5.4070 ± 0.6655 (0/0/5) | `hill_climb` 123.3873 · +9.4363 · z=7.314 · 0.11s | `simulated_annealing` **123.5328** · +9.5818 · z=7.424 · 0.11s · +0.1455 ± 0.5241 (3/0/2) | `masked_dqn` 118.8810 · +4.9300 · z=3.841 · g=+1.1627 · 5.55s · −4.5063 ± 1.0500 (0/0/5) | `maskable_ppo` 119.8842 · +5.9332 · z=4.604 · g=+4.3119 · 8.86s · −3.5031 ± 0.5791 (0/0/5).
+  - `N=32, rho=0.0`: `random_search` 112.7234 · +4.3753 · z=3.389 · 0.11s · −5.6771 ± 1.0797 (0/0/5) | `hill_climb` **118.4005** · +10.0524 · z=7.779 · 0.11s | `simulated_annealing` 117.9828 · +9.6347 · z=7.455 · 0.11s · −0.4177 ± 0.4702 (1/0/4) | `masked_dqn` 113.1217 · +4.7737 · z=3.698 · g=+0.8478 · 5.53s · −5.2787 ± 0.8014 (0/0/5) | `maskable_ppo` 114.4256 · +6.0776 · z=4.709 · g=+3.6680 · 8.82s · −3.9748 ± 0.9856 (0/0/5).
+- **Sonuç — Part C (eşit duvar saati = `5.55s`, `N=32, rho=0.7`, `n = 5`):** `hill_climb` `124.3432` (102 529.8 çağrı, 5.55s) · `simulated_annealing` `124.1769` (100 024.0 çağrı, 5.55s) · `random_search` `119.3330` (101 584.2 çağrı, 5.55s) · `masked_dqn` `118.8810` (2 000 çağrı, 5.55s) · `maskable_ppo` `119.8842` (2 000 çağrı, 8.86s).
+- **Yorum (olumsuz sonuç, AGENTS §5 #7):** İki RL yöntemi de her dört sentetik hücrede eşit bütçeli `random_search`'ü geçer (`maskable_ppo` `masked_dqn`'den yüksek puan alır); yani maskeli RL sıfırdan anlamlı politika öğrenir. Buna karşın **hiçbir hücrede (`0/5`) `hill_climb`'ı geçemez** (`N=32`'de fark 3.5–5.3 puan aleyhtedir), `rho=0.0`'da da tablo değişmez ve eşit duvar saatinde `hill_climb` ~50× daha fazla kura değerlendirip hem `masked_dqn`'i hem daha uzun süren `maskable_ppo`'yu açık farkla geride bırakır. Bu problem sınıfında pratik çözücü `N <= 8` için tam arama, `N > 8` için yeniden başlatmalı tepe tırmanmadır. **Sentetiktir; gerçek turnuvaya mal edilmez.**
 

@@ -114,7 +114,7 @@ class BudgetedObjective:
         self.evaluations += 1
         score = self.problem.score_indices(order)
         if self.distinct is not None:
-            self.distinct.add(canonical(tuple(self.problem.athletes[k] for k in order)))
+            self.distinct.add(canonical(self.problem.bracket_from_indices(order)))
         if score > self.best_score:
             self.best_score = score
             self.best_order = np.array(order, copy=True)
@@ -163,13 +163,14 @@ class _Space:
         self.problem = problem
         self.athletes = problem.athletes
         self.n = problem.n
+        self.m = problem.n_slots
         self.rng = rng
         self.constraints = constraints
-        self.pairs = swap_neighbours(self.n)
+        self.pairs = swap_neighbours(self.m)
         self._feasible_pool: list[np.ndarray] | None = None
         if constraints is None:
             return
-        probe = violations(self.athletes, constraints)  # raises on unknown athletes
+        probe = violations(next(enumerate_brackets(self.athletes)), constraints)
         hopeless = [v for v in probe if "no bracket can" in v]
         if hopeless:
             raise ValueError(f"no feasible bracket exists: {hopeless[0]}")
@@ -186,24 +187,141 @@ class _Space:
     def feasible(self, order: np.ndarray) -> bool:
         if self.constraints is None:
             return True
-        return is_feasible(tuple(self.athletes[k] for k in order), self.constraints)
+        return is_feasible(self.problem.bracket_from_indices(order), self.constraints)
 
-    def random_bracket(self) -> np.ndarray:
-        if self.constraints is None:
-            return self.rng.permutation(self.n)
-        if self._feasible_pool is not None:
-            return self._feasible_pool[int(self.rng.integers(len(self._feasible_pool)))].copy()
-        for _ in range(MAX_REJECTION_DRAWS):
-            order = self.rng.permutation(self.n)
-            if self.feasible(order):
-                return order
+    def _draw_bye_bracket(self) -> np.ndarray:
+        """Sample a valid bye-containing bracket (satisfying seed constraints if any)."""
+        m = self.m
+        n = self.n
+        b = self.problem.n_byes
+        seeds_idx = [
+            self.problem._index[s]
+            for s in (self.constraints.seeds if self.constraints else ())
+        ]
+        seed_set = set(seeds_idx)
+        unseeded = [i for i in range(n) if i not in seed_set]
+        has_groups = bool(self.constraints and self.constraints.groups)
+        max_tries = MAX_REJECTION_DRAWS if has_groups else 1
+
+        for _ in range(max_tries):
+            slots = np.full(m, -1, dtype=np.intp)
+            bye_cursor = n
+            if seeds_idx:
+                pos0 = int(self.rng.integers(m))
+                slots[pos0] = seeds_idx[0]
+                if b > 0:
+                    slots[pos0 ^ 1] = bye_cursor
+                    bye_cursor += 1
+                tier_start, k = 1, 1
+                while tier_start < len(seeds_idx):
+                    tier_end = min(len(seeds_idx), 1 << k)
+                    tier_seeds = seeds_idx[tier_start:tier_end]
+                    block_size = m >> k
+                    empty_blocks = [
+                        blk
+                        for blk in range(1 << k)
+                        if (slots[blk * block_size : (blk + 1) * block_size] == -1).all()
+                    ]
+                    chosen = self.rng.choice(empty_blocks, size=len(tier_seeds), replace=False)
+                    for s_id, blk in zip(tier_seeds, chosen, strict=True):
+                        offset = int(self.rng.integers(block_size))
+                        pos = int(blk) * block_size + offset
+                        slots[pos] = s_id
+                        if bye_cursor < m:
+                            slots[pos ^ 1] = bye_cursor
+                            bye_cursor += 1
+                    tier_start = tier_end
+                    k += 1
+
+            rem_byes = m - bye_cursor
+            if rem_byes > 0:
+                empty_matches = [
+                    m_idx
+                    for m_idx in range(m // 2)
+                    if slots[2 * m_idx] == -1 and slots[2 * m_idx + 1] == -1
+                ]
+                chosen_m = self.rng.choice(empty_matches, size=rem_byes, replace=False)
+                for m_idx in chosen_m:
+                    side = int(self.rng.integers(2))
+                    slots[2 * int(m_idx) + side] = bye_cursor
+                    bye_cursor += 1
+
+            if unseeded:
+                slots[slots == -1] = self.rng.permutation(unseeded)
+            if not has_groups or self.feasible(slots):
+                return slots
+
         raise ValueError(
             f"no feasible bracket found in {MAX_REJECTION_DRAWS} uniform random draws "
             "(the constraints may be infeasible or very tight)"
         )
 
+    def _bye_neighbours(self, order: np.ndarray) -> list[np.ndarray]:
+        """Deduplicated valid feasible neighbours when ``n_byes > 0``."""
+        n = self.n
+        m = self.m
+        cur_canon = canonical(self.problem.bracket_from_indices(order))
+        seen = {cur_canon}
+        out: list[np.ndarray] = []
+
+        for i, j in self.pairs:
+            if order[i] >= n and order[j] >= n:
+                continue
+            cand = _swapped(order, int(i), int(j))
+            m1, m2 = int(i) // 2, int(j) // 2
+            if (cand[2 * m1] >= n and cand[2 * m1 + 1] >= n) or (
+                cand[2 * m2] >= n and cand[2 * m2 + 1] >= n
+            ):
+                continue
+            if not self.feasible(cand):
+                continue
+            c = canonical(self.problem.bracket_from_indices(cand))
+            if c not in seen:
+                seen.add(c)
+                out.append(cand)
+
+        n_matches = m // 2
+        for m1 in range(n_matches):
+            for m2 in range(m1 + 1, n_matches):
+                if m1 // 2 == m2 // 2:
+                    continue
+                cand = order.copy()
+                cand[2 * m1 : 2 * m1 + 2] = order[2 * m2 : 2 * m2 + 2]
+                cand[2 * m2 : 2 * m2 + 2] = order[2 * m1 : 2 * m1 + 2]
+                if not self.feasible(cand):
+                    continue
+                c = canonical(self.problem.bracket_from_indices(cand))
+                if c not in seen:
+                    seen.add(c)
+                    out.append(cand)
+
+        return out
+
+    def random_bracket(self) -> np.ndarray:
+        if self.problem.n_byes == 0:
+            if self.constraints is None:
+                return self.rng.permutation(self.n)
+            if self._feasible_pool is not None:
+                return self._feasible_pool[int(self.rng.integers(len(self._feasible_pool)))].copy()
+            for _ in range(MAX_REJECTION_DRAWS):
+                order = self.rng.permutation(self.n)
+                if self.feasible(order):
+                    return order
+            raise ValueError(
+                f"no feasible bracket found in {MAX_REJECTION_DRAWS} uniform random draws "
+                "(the constraints may be infeasible or very tight)"
+            )
+        if self._feasible_pool is not None:
+            return self._feasible_pool[int(self.rng.integers(len(self._feasible_pool)))].copy()
+        return self._draw_bye_bracket()
+
     def random_neighbour(self, order: np.ndarray) -> np.ndarray | None:
         """A uniform random feasible neighbour; None if no neighbour is feasible."""
+        if self.problem.n_byes > 0:
+            cands = self._bye_neighbours(order)
+            if not cands:
+                return None
+            return cands[int(self.rng.integers(len(cands)))]
         for _ in range(_RANDOM_NEIGHBOUR_TRIES):
             i, j = self.pairs[int(self.rng.integers(len(self.pairs)))]
             cand = _swapped(order, i, j)
@@ -236,7 +354,7 @@ def _run(
         pass
     if objective.best_order is None:  # pragma: no cover - budget >= 1 always evaluates once
         raise RuntimeError("solver finished without evaluating any bracket")
-    bracket = canonical(tuple(problem.athletes[k] for k in objective.best_order))
+    bracket = canonical(problem.bracket_from_indices(objective.best_order))
     # Reported score: the same objective on the canonical bracket (equal to the tracked best up
     # to float summation order; recomputed once so that score == problem.score(bracket)).
     score = problem.score(bracket)
@@ -266,15 +384,23 @@ def _hill_body(objective: BudgetedObjective, space: _Space) -> None:
         improved = True
         while improved:
             improved = False
-            for idx in space.rng.permutation(len(space.pairs)):
-                i, j = space.pairs[idx]
-                cand = _swapped(current, i, j)
-                if not space.feasible(cand):
-                    continue
-                score = objective.evaluate(cand)
-                if score > current_score + IMPROVE_TOL:
-                    current, current_score, improved = cand, score, True
-                    break
+            if space.problem.n_byes > 0:
+                cands = space._bye_neighbours(current)
+                for idx in space.rng.permutation(len(cands)):
+                    score = objective.evaluate(cands[int(idx)])
+                    if score > current_score + IMPROVE_TOL:
+                        current, current_score, improved = cands[int(idx)], score, True
+                        break
+            else:
+                for idx in space.rng.permutation(len(space.pairs)):
+                    i, j = space.pairs[idx]
+                    cand = _swapped(current, i, j)
+                    if not space.feasible(cand):
+                        continue
+                    score = objective.evaluate(cand)
+                    if score > current_score + IMPROVE_TOL:
+                        current, current_score, improved = cand, score, True
+                        break
 
 
 def _anneal_body(objective: BudgetedObjective, space: _Space) -> None:
@@ -395,7 +521,10 @@ def run_part_a(
 def random_baseline(problem: Problem, samples: int, seed: Sequence[int] | int) -> np.ndarray:
     """Scores of ``samples`` uniform random brackets (outside any solver budget)."""
     rng = np.random.default_rng(seed)
-    return np.array([problem.score_indices(rng.permutation(problem.n)) for _ in range(samples)])
+    if problem.n_byes == 0:
+        return np.array([problem.score_indices(rng.permutation(problem.n)) for _ in range(samples)])
+    space = _Space(problem, None, rng)
+    return np.array([problem.score_indices(space.random_bracket()) for _ in range(samples)])
 
 
 def run_part_b(

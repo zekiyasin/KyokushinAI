@@ -13,14 +13,17 @@ import pytest
 
 from kyokushinai.data import ANON_DIR, ATHLETES, first_response_only, load_ratings
 from kyokushinai.objective import (
+    BYE,
     Constraints,
     Problem,
+    bracket_size,
     canonical,
     doubling_weights,
     enumerate_brackets,
     expected_enjoyment,
     is_feasible,
     make_problem,
+    n_byes,
     n_distinct,
     real_problem,
     survey_enjoyment,
@@ -271,9 +274,13 @@ def test_canonical_natural_order():
 
 
 def test_n_distinct():
-    assert [n_distinct(n) for n in (2, 4, 8, 16)] == [1, 3, 315, 638_512_875]
-    with pytest.raises(ValueError):
-        n_distinct(6)
+    assert [n_distinct(n) for n in range(2, 9)] == [1, 3, 3, 30, 135, 315, 315]
+    assert n_distinct(16) == 638_512_875
+    for bad in (0, 1, -2, True):
+        with pytest.raises(ValueError):
+            n_distinct(bad)
+    assert [bracket_size(n) for n in (2, 3, 4, 5, 6, 8, 9)] == [2, 4, 4, 8, 8, 8, 16]
+    assert [n_byes(n) for n in (2, 3, 4, 5, 6, 8, 9)] == [0, 1, 0, 3, 2, 0, 7]
 
 
 @pytest.mark.parametrize("n", [2, 4, 8])
@@ -331,7 +338,10 @@ def test_problem_rejects_bad_inputs():
     with pytest.raises(ValueError):
         make_problem(E, not_complement)
     with pytest.raises(ValueError):
-        make_problem(E.iloc[:3, :3], W.iloc[:3, :3])
+        make_problem(E.iloc[:1, :1], W.iloc[:1, :1])
+    bad_ids = ("A1", "A2", "A3", BYE)
+    with pytest.raises(ValueError, match="reserved"):
+        Problem(bad_ids, E.to_numpy(), W.to_numpy(), (1.0, 1.0))
 
 
 def test_problem_arrays_are_read_only():
@@ -342,7 +352,120 @@ def test_problem_arrays_are_read_only():
 
 def test_doubling_weights():
     assert doubling_weights(8) == (1.0, 2.0, 4.0)
+    assert doubling_weights(6) == (1.0, 2.0, 4.0)
     assert doubling_weights(2) == (1.0,)
+
+
+# ------------------------------------------------------------------ byes (synthetic)
+
+
+def _bye_brute_force(problem: Problem, bracket: tuple[str, ...]) -> float:
+    """Exact outcome enumeration over real matches when ``BYE`` slots are present."""
+    idx = {a: i for i, a in enumerate(problem.athletes)}
+
+    def eval_round(alive: list[str], r: int) -> float:
+        if len(alive) == 1:
+            return 0.0
+        matches = [(alive[i], alive[i + 1]) for i in range(0, len(alive), 2)]
+        total = 0.0
+        # Enumerate binary choices only for real-vs-real matches; real beats BYE with p=1.
+        real_indices = [k for k, (a, b) in enumerate(matches) if a != BYE and b != BYE]
+        for choices in product((0, 1), repeat=len(real_indices)):
+            choice_map = dict(zip(real_indices, choices, strict=True))
+            prob = 1.0
+            round_val = 0.0
+            nxt: list[str] = []
+            for k, (a, b) in enumerate(matches):
+                if a == BYE:
+                    nxt.append(b)
+                elif b == BYE:
+                    nxt.append(a)
+                else:
+                    ia, ib = idx[a], idx[b]
+                    round_val += problem.round_weights[r] * problem.enjoyment[ia, ib]
+                    if choice_map[k] == 0:
+                        prob *= problem.win[ia, ib]
+                        nxt.append(a)
+                    else:
+                        prob *= problem.win[ib, ia]
+                        nxt.append(b)
+            total += prob * (round_val + eval_round(nxt, r + 1))
+        return total
+
+    return eval_round(list(bracket), 0)
+
+
+def test_n3_bye_hand_calculation():
+    ids = ("A1", "A2", "A3")
+    E = _labelled([[0, 2.0, 5.0], [2.0, 0, 4.0], [5.0, 4.0, 0]], ids)
+    W = _labelled([[0, 0.7, 0.4], [0.3, 0, 0.8], [0.6, 0.2, 0]], ids)
+    # Bracket: (A1, BYE | A2, A3)
+    # Round 1: A1 has bye (0), A2 vs A3 (E23 = 4.0). A1 advances prob 1; A2 0.8, A3 0.2.
+    # Final: 0.8 * E12 + 0.2 * E13 = 0.8*2.0 + 0.2*5.0 = 2.6.
+    p_eq = make_problem(E, W)
+    assert p_eq.n == 3 and p_eq.n_slots == 4 and p_eq.n_byes == 1 and p_eq.n_matches == 2
+    assert p_eq.breakdown(("A1", BYE, "A2", "A3")) == pytest.approx((4.0, 2.6), abs=1e-12)
+    assert p_eq.score(("BYE", "A1", "A3", "A2")) == pytest.approx(6.6, abs=1e-12)
+    p_dbl = make_problem(E, W, doubling_weights(3))
+    assert p_dbl.breakdown(("A1", BYE, "A2", "A3")) == pytest.approx((4.0, 5.2), abs=1e-12)
+
+
+@pytest.mark.parametrize("n", [3, 5, 6, 7])
+def test_bye_objective_matches_brute_force_and_enumerates_cleanly(n):
+    weights = (1.0, 1.5, 2.5) if n > 4 else (1.0, 2.0)
+    problem = _random_problem(n, seed=100 + n, weights=weights)
+    brackets = list(enumerate_brackets(problem.athletes))
+    assert len(brackets) == n_distinct(n)
+    assert len(set(brackets)) == len(brackets)
+    for b in brackets[:30]:
+        assert canonical(b) == b
+        for i in range(0, len(b), 2):
+            assert not (b[i] == BYE and b[i + 1] == BYE)
+            if BYE in b[i : i + 2]:
+                assert b[i + 1] == BYE
+        assert problem.score(b) == pytest.approx(_bye_brute_force(problem, b), abs=1e-12)
+        order = problem.indices(b)
+        assert problem.bracket_from_indices(order) == b
+        assert problem.score_indices(order) == pytest.approx(problem.score(b), abs=1e-12)
+
+
+def test_bye_validation_rejects_bye_vs_bye_and_wrong_count():
+    problem = _random_problem(3, seed=201)
+    for bad in (("A1", "A2", BYE, BYE), (BYE, BYE, "A1", "A2"), ("A1", BYE, "A2", BYE)):
+        with pytest.raises(ValueError):
+            canonical(bad)
+        with pytest.raises(ValueError):
+            problem.score(bad)
+        with pytest.raises(ValueError):
+            problem.indices(bad)
+
+
+def test_seed_bye_priority_and_swap_invariance():
+    # N=6 -> M=8, B=2. Seeds 1..4 must occupy separate quarters AND seeds 1..2 get the 2 byes.
+    cons = Constraints(
+        seeds=("A1", "A2", "A3", "A4"),
+        groups={"A3": "c1", "A5": "c1"},
+    )
+    ok = ("A1", BYE, "A3", "A6", "A2", BYE, "A4", "A5")
+    assert violations(ok, cons) == ()
+    # A6 gets a bye instead of A2 -> violates seed #2 bye priority
+    no_bye_for_seed2 = ("A1", BYE, "A3", "A5", "A2", "A4", "A6", BYE)
+    assert "seed #2 A2 must receive a first-round bye" in violations(no_bye_for_seed2, cons)
+
+    # N=5 -> M=8, B=3. Only 2 seeds: A1 and A2 must get 2 of the 3 byes; 3rd bye is free.
+    two_seeds = Constraints(seeds=("A1", "A2"))
+    assert is_feasible(("A1", BYE, "A3", BYE, "A2", BYE, "A4", "A5"), two_seeds)
+    assert is_feasible(("A1", BYE, "A3", "A4", "A2", BYE, "A5", BYE), two_seeds)
+    assert not is_feasible(("A1", "A4", "A3", BYE, "A2", BYE, "A5", BYE), two_seeds)
+
+    # Subtree-swap invariance under byes + seeds + groups
+    rng = random.Random(303)
+    b = ("BYE", "A1", "A3", "A6", "BYE", "A2", "A5", "A4")
+    v0 = violations(b, cons)
+    for _ in range(10):
+        sw = _random_swap(b, rng)
+        assert violations(sw, cons) == v0
+        assert violations(canonical(sw), cons) == v0
 
 
 # ------------------------------------------------------------------ constraints (synthetic labels)

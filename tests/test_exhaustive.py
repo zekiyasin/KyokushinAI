@@ -9,7 +9,15 @@ import numpy as np
 import pytest
 
 from kyokushinai.exhaustive import exhaustive_search, format_bracket, sensitivity, summarize
-from kyokushinai.objective import Constraints, Problem, canonical, is_feasible
+from kyokushinai.objective import (
+    BYE,
+    Constraints,
+    Problem,
+    bracket_size,
+    canonical,
+    is_feasible,
+    n_distinct,
+)
 from kyokushinai.winprob import K_VALUES
 
 DATA_OK = True
@@ -38,7 +46,7 @@ def _random_problem(n: int, seed: int) -> Problem:
     e = (e + e.T) / 2
     p = rng.uniform(0.1, 0.9, (n, n))
     win = np.triu(p, 1) + np.triu(1 - p, 1).T
-    return Problem(ids, e, win, (1.0,) * int(math.log2(n)))
+    return Problem(ids, e, win, (1.0,) * (bracket_size(n).bit_length() - 1))
 
 
 def test_hand_computed_n4():
@@ -117,6 +125,27 @@ def test_format_bracket():
     assert format_bracket(("A1", "A5", "A2", "A7", "A3", "A4", "A6", "A8")) == (
         "((A1 A5) (A2 A7)) ((A3 A4) (A6 A8))"
     )
+    assert format_bracket(("A1", BYE, "A3", "A4", "A2", BYE, "A5", "A6")) == (
+        "((A1 BYE) (A3 A4)) ((A2 BYE) (A5 A6))"
+    )
+
+
+@pytest.mark.parametrize("n", [3, 5, 6, 7])
+def test_exhaustive_search_with_byes(n):
+    problem = _random_problem(n, seed=30 + n)
+    table = exhaustive_search(problem)
+    assert len(table) == n_distinct(n)
+    assert table["score"].is_monotonic_decreasing
+    cons = Constraints(seeds=("A1", "A2"))
+    ctable = exhaustive_search(problem, cons)
+    assert not ctable.empty
+    assert all(is_feasible(b, cons) for b in ctable["bracket"])
+    # Uniform random valid slot assignments (no bye-vs-bye) have the same mean as distinct brackets.
+    from kyokushinai.localsearch import random_baseline
+
+    samples = random_baseline(problem, 2_000, seed=40 + n)
+    se = samples.std(ddof=1) / np.sqrt(len(samples))
+    assert abs(samples.mean() - summarize(table)["mean"]) < 5 * se
 
 
 @pytest.mark.skipif(not DATA_OK, reason="data/anon not available")

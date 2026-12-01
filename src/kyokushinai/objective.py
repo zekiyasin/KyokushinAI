@@ -5,16 +5,19 @@ search, local search and RL must all call :meth:`Problem.score` (or :meth:`Probl
 the same kernel on integer slots); no solver may compute its own score.
 
 Bracket representation
-    A tuple of ``N = 2**m`` distinct athlete ids in slot order. Slots (0, 1), (2, 3), ... meet
-    in round 1; the winners of consecutive matches meet in the next round, up to the final
-    (round ``m``). Byes are out of scope: ``N`` must be a power of two (>= 2), otherwise
-    ``ValueError``.
+    A tuple of ``M = 2**m`` slots holding ``N >= 2`` distinct athlete ids and ``M - N``
+    indistinguishable ``BYE`` tokens (where ``M = 2**ceil(log2(N))``). Slots (0, 1), (2, 3), ...
+    meet in round 1; the winners of consecutive matches meet in the next round, up to the final
+    (round ``m``). Byes are allowed only in round 1, bye-vs-bye is forbidden, a real athlete
+    advances past a bye with probability 1, and a bye match contributes 0 enjoyment (so exactly
+    ``N - 1`` real matches are played).
 
 Symmetry
     Swapping the left and right subtrees at any node gives the same tournament. :func:`canonical`
     removes that symmetry (at every node the subtree holding the smallest id, by natural order
-    "A2" < "A10", goes left); there are ``N! / 2**(N-1)`` distinct brackets (315 for N=8),
-    produced lazily, once each, by :func:`enumerate_brackets`.
+    "A2" < "A10" < "BYE", goes left); there are ``C(M/2, B) * N! / 2**(N-1)`` distinct brackets
+    (315 for N=8, 135 for N=6, 30 for N=5, 3 for N=3), produced lazily, once each, by
+    :func:`enumerate_brackets`.
 
 Objective (exact, no sampling)
     ``E[a, b]`` is the enjoyment of a match between ``a`` and ``b`` (symmetric) and
@@ -56,6 +59,7 @@ import pandas as pd
 from kyokushinai.data import ATHLETES, load_ratings, pair_summary
 from kyokushinai.winprob import K_MAIN, real_strength, win_matrix
 
+BYE: str = "BYE"
 _DIGITS = re.compile(r"(\d+)")
 _TOL = 1e-9
 
@@ -64,33 +68,73 @@ _TOL = 1e-9
 
 
 def _sort_key(athlete: str) -> tuple:
-    """Natural order ("A2" < "A10"); the raw string breaks ties so the order is total."""
+    """Natural order ("A2" < "A10" < "BYE"); the raw string breaks ties so the order is total."""
+    if athlete == BYE:
+        return (1, (), BYE)
     parts = _DIGITS.split(athlete)
-    return (tuple(int(p) if i % 2 else p for i, p in enumerate(parts)), athlete)
+    return (0, tuple(int(p) if i % 2 else p for i, p in enumerate(parts)), athlete)
 
 
 def _n_rounds(n: int) -> int:
     if n < 2 or n & (n - 1):
-        raise ValueError(f"bracket size must be a power of two >= 2 (no byes), got {n}")
+        raise ValueError(f"slot count must be a power of two >= 2, got {n}")
     return n.bit_length() - 1
+
+
+def bracket_size(n: int) -> int:
+    """Smallest power of two >= ``n`` (for ``n >= 2`` real athletes)."""
+    if isinstance(n, bool) or not isinstance(n, int | np.integer) or int(n) < 2:
+        raise ValueError(f"number of athletes must be an int >= 2, got {n!r}")
+    return 1 << (int(n) - 1).bit_length()
+
+
+def n_byes(n: int) -> int:
+    """Number of first-round byes needed for ``n >= 2`` athletes."""
+    return bracket_size(n) - int(n)
+
+
+def _validate_athletes(athletes: Sequence[str]) -> tuple[str, ...]:
+    out = tuple(athletes)
+    if len(out) < 2:
+        raise ValueError(f"need at least 2 athletes, got {len(out)}")
+    for athlete in out:
+        if not isinstance(athlete, str):
+            raise ValueError(f"athlete ids must be strings, got {athlete!r}")
+        if athlete == BYE:
+            raise ValueError(f"{BYE!r} is reserved for byes and cannot be an athlete id")
+    if len(set(out)) != len(out):
+        dup = sorted({a for a in out if out.count(a) > 1}, key=_sort_key)
+        raise ValueError(f"athletes list repeats ids: {dup}")
+    return out
 
 
 def _validate(bracket: Sequence[str]) -> tuple[str, ...]:
     out = tuple(bracket)
-    _n_rounds(len(out))
+    m = len(out)
+    _n_rounds(m)
     for athlete in out:
         if not isinstance(athlete, str):
             raise ValueError(f"athlete ids must be strings, got {athlete!r}")
-    if len(set(out)) != len(out):
-        dup = sorted({a for a in out if out.count(a) > 1}, key=_sort_key)
+    real = [a for a in out if a != BYE]
+    if len(set(real)) != len(real):
+        dup = sorted({a for a in real if real.count(a) > 1}, key=_sort_key)
         raise ValueError(f"bracket repeats athlete ids: {dup}")
+    if len(real) < 2 or bracket_size(len(real)) != m:
+        raise ValueError(
+            f"bracket with {len(real)} real athletes must have {bracket_size(max(2, len(real)))} "
+            f"slots, got {m}"
+        )
+    for i in range(0, m, 2):
+        if out[i] == BYE and out[i + 1] == BYE:
+            raise ValueError("first-round bye-vs-bye match is not allowed")
     return out
 
 
 def n_distinct(n: int) -> int:
-    """Number of distinct single-elimination brackets for ``n`` athletes: ``n! / 2**(n-1)``."""
-    _n_rounds(n)
-    return math.factorial(n) // 2 ** (n - 1)
+    """Number of distinct single-elimination brackets for ``n >= 2`` athletes."""
+    m = bracket_size(n)
+    b = m - int(n)
+    return math.comb(m // 2, b) * math.factorial(int(n)) // 2 ** (int(n) - 1)
 
 
 def canonical(bracket: Sequence[str]) -> tuple[str, ...]:
@@ -113,33 +157,46 @@ def canonical(bracket: Sequence[str]) -> tuple[str, ...]:
 def enumerate_brackets(athletes: Sequence[str]) -> Iterator[tuple[str, ...]]:
     """Lazily yield every distinct bracket of ``athletes`` exactly once, in canonical form.
 
-    ``n_distinct(len(athletes))`` items (3 for N=4, 315 for N=8, about 6.4e8 for N=16): never
-    materialise this as a list beyond N=8.
+    ``n_distinct(len(athletes))`` items (3 for N=3/4, 30 for N=5, 135 for N=6, 315 for N=7/8,
+    about 6.4e8 for N=16): never materialise this as a list beyond N=8.
     """
-    items = tuple(sorted(_validate(athletes), key=_sort_key))
+    items = tuple(sorted(_validate_athletes(athletes), key=_sort_key))
+    n = len(items)
+    m = bracket_size(n)
+    byes = m - n
 
-    def rec(group: tuple[str, ...]) -> Iterator[tuple[str, ...]]:
-        if len(group) == 1:
-            yield group
+    def rec(group: tuple[str, ...], size: int, n_bye: int) -> Iterator[tuple[str, ...]]:
+        if size == 2:
+            if n_bye == 1:
+                yield (group[0], BYE)
+            else:
+                yield (group[0], group[1])
             return
+        half = size // 2
         first, rest = group[0], group[1:]
-        for combo in combinations(rest, len(group) // 2 - 1):
-            chosen = set(combo)
-            left = (first, *combo)
-            right = tuple(a for a in rest if a not in chosen)
-            for left_bracket in rec(left):
-                for right_bracket in rec(right):
-                    yield left_bracket + right_bracket
+        max_side = half // 2
+        low_b = max(0, n_bye - max_side)
+        high_b = min(n_bye, max_side)
+        for b_left in range(low_b, high_b + 1):
+            b_right = n_bye - b_left
+            k_left = half - b_left
+            for combo in combinations(rest, k_left - 1):
+                chosen = set(combo)
+                left = (first, *combo)
+                right = tuple(a for a in rest if a not in chosen)
+                for left_bracket in rec(left, half, b_left):
+                    for right_bracket in rec(right, half, b_right):
+                        yield left_bracket + right_bracket
 
-    return rec(items)
+    return rec(items, m, byes)
 
 
 # --------------------------------------------------------------------------- objective
 
 
 def doubling_weights(n: int) -> tuple[float, ...]:
-    """Round weights ``(1, 2, 4, ...)`` for a bracket of ``n`` athletes (``log2(n)`` rounds)."""
-    return tuple(float(2**r) for r in range(_n_rounds(n)))
+    """Round weights ``(1, 2, 4, ...)`` for a bracket of ``n`` athletes."""
+    return tuple(float(2**r) for r in range(_n_rounds(bracket_size(n))))
 
 
 @dataclass(frozen=True, eq=False)
@@ -156,11 +213,15 @@ class Problem:
     win: np.ndarray
     round_weights: tuple[float, ...]
     _index: dict[str, int] = field(init=False, repr=False)
+    _n_slots: int = field(init=False, repr=False)
+    _e_pad: np.ndarray = field(init=False, repr=False)
+    _w_pad: np.ndarray = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        athletes = _validate(self.athletes)
+        athletes = _validate_athletes(self.athletes)
         n = len(athletes)
-        m = _n_rounds(n)
+        m_slots = bracket_size(n)
+        m = _n_rounds(m_slots)
         mats = {}
         for name in ("enjoyment", "win"):
             arr = np.array(getattr(self, name), dtype="float64", copy=True)
@@ -182,44 +243,97 @@ class Problem:
             raise ValueError(f"round_weights needs {m} values for N={n}, got {len(weights)}")
         if not all(math.isfinite(x) and x >= 0 for x in weights):
             raise ValueError(f"round_weights must be finite and >= 0, got {weights}")
+
+        if m_slots == n:
+            e_pad, w_pad = e, w
+        else:
+            e_pad = np.zeros((m_slots, m_slots), dtype="float64")
+            e_pad[:n, :n] = e
+            e_pad.flags.writeable = False
+            w_pad = np.full((m_slots, m_slots), 0.5, dtype="float64")
+            w_pad[:n, :n] = w
+            w_pad[:n, n:] = 1.0
+            w_pad[n:, :n] = 0.0
+            np.fill_diagonal(w_pad, 0.0)
+            w_pad.flags.writeable = False
+
         object.__setattr__(self, "athletes", athletes)
         object.__setattr__(self, "enjoyment", e)
         object.__setattr__(self, "win", w)
         object.__setattr__(self, "round_weights", weights)
         object.__setattr__(self, "_index", {a: i for i, a in enumerate(athletes)})
+        object.__setattr__(self, "_n_slots", m_slots)
+        object.__setattr__(self, "_e_pad", e_pad)
+        object.__setattr__(self, "_w_pad", w_pad)
 
     @property
     def n(self) -> int:
         return len(self.athletes)
 
     @property
+    def n_slots(self) -> int:
+        return self._n_slots
+
+    @property
+    def n_byes(self) -> int:
+        return self._n_slots - len(self.athletes)
+
+    @property
+    def n_matches(self) -> int:
+        return len(self.athletes) - 1
+
+    @property
     def n_rounds(self) -> int:
         return len(self.round_weights)
 
     def indices(self, bracket: Sequence[str]) -> np.ndarray:
-        """Slot order as integer indices into ``athletes`` (bracket must use each exactly once)."""
-        if len(bracket) != self.n:
-            raise ValueError(f"bracket must have {self.n} athletes, got {len(bracket)}")
-        try:
-            order = np.fromiter((self._index[a] for a in bracket), dtype=np.intp, count=self.n)
-        except KeyError as err:
-            raise ValueError(f"unknown athlete {err.args[0]!r} in bracket") from None
-        if np.unique(order).size != self.n:
-            raise ValueError("bracket repeats athlete ids")
+        """Slot order as integer indices into ``athletes`` (``BYE`` -> ``n .. n_slots-1``)."""
+        m = self._n_slots
+        if len(bracket) != m:
+            raise ValueError(f"bracket must have {m} slots for N={self.n}, got {len(bracket)}")
+        order = np.empty(m, dtype=np.intp)
+        bye_cursor = self.n
+        for slot, athlete in enumerate(bracket):
+            if athlete == BYE:
+                if bye_cursor >= m:
+                    raise ValueError(f"bracket has too many {BYE!r} slots (expected {self.n_byes})")
+                order[slot] = bye_cursor
+                bye_cursor += 1
+            else:
+                try:
+                    order[slot] = self._index[athlete]
+                except KeyError as err:
+                    raise ValueError(f"unknown athlete {err.args[0]!r} in bracket") from None
+        if bye_cursor != m or np.unique(order).size != m:
+            raise ValueError("bracket repeats athlete ids or has wrong number of byes")
+        if self.n_byes > 0 and ((order[0::2] >= self.n) & (order[1::2] >= self.n)).any():
+            raise ValueError("first-round bye-vs-bye match is not allowed")
         return order
+
+    def bracket_from_indices(self, order: Sequence[int] | np.ndarray) -> tuple[str, ...]:
+        """Convert integer slot order back to athlete / ``BYE`` ids."""
+        arr = np.asarray(order, dtype=np.intp)
+        m = self._n_slots
+        if arr.shape != (m,) or np.unique(arr).size != m or arr.min() < 0 or arr.max() >= m:
+            raise ValueError(f"order must be a permutation of range({m})")
+        if self.n_byes > 0 and ((arr[0::2] >= self.n) & (arr[1::2] >= self.n)).any():
+            raise ValueError("first-round bye-vs-bye match is not allowed")
+        return tuple(self.athletes[k] if k < self.n else BYE for k in arr)
 
     def breakdown_indices(self, order: Sequence[int] | np.ndarray) -> tuple[float, ...]:
         """Weighted expected enjoyment per round for an integer slot order (the kernel)."""
         order = np.asarray(order, dtype=np.intp)
-        n = self.n
-        if order.shape != (n,) or np.unique(order).size != n or order.min() < 0 or order.max() >= n:
-            raise ValueError(f"order must be a permutation of range({n})")
-        e, w = self.enjoyment, self.win
-        reach = np.ones(n)  # P(athlete in slot wins its current subtree)
+        m = self._n_slots
+        if order.shape != (m,) or np.unique(order).size != m or order.min() < 0 or order.max() >= m:
+            raise ValueError(f"order must be a permutation of range({m})")
+        if self.n_byes > 0 and ((order[0::2] >= self.n) & (order[1::2] >= self.n)).any():
+            raise ValueError("first-round bye-vs-bye match is not allowed")
+        e, w = self._e_pad, self._w_pad
+        reach = np.ones(m)  # P(athlete in slot wins its current subtree)
         out = []
         half = 1
         for weight in self.round_weights:
-            matches = n // (2 * half)
+            matches = m // (2 * half)
             slots = order.reshape(matches, 2, half)
             left, right = slots[:, 0, :], slots[:, 1, :]
             p = reach.reshape(matches, 2, half)
@@ -229,7 +343,7 @@ class Problem:
             out.append(weight * float(value))
             beat_right = np.einsum("mst,mt->ms", w[left[:, :, None], right[:, None, :]], p_right)
             beat_left = np.einsum("mts,ms->mt", w[right[:, :, None], left[:, None, :]], p_left)
-            reach = np.stack((p_left * beat_right, p_right * beat_left), axis=1).reshape(n)
+            reach = np.stack((p_left * beat_right, p_right * beat_left), axis=1).reshape(m)
             half *= 2
         return tuple(out)
 
@@ -264,7 +378,7 @@ def make_problem(
             raise ValueError(f"{name} must be indexed and columned by the same athlete ids")
     e = enjoyment.loc[list(athletes), list(athletes)].to_numpy(dtype="float64")
     w = win.loc[list(athletes), list(athletes)].to_numpy(dtype="float64")
-    m = _n_rounds(len(athletes))
+    m = _n_rounds(bracket_size(len(athletes)))
     weights = (1.0,) * m if round_weights is None else tuple(round_weights)
     return Problem(athletes=athletes, enjoyment=e, win=w, round_weights=weights)
 
@@ -338,21 +452,26 @@ class Constraints:
 
     def __post_init__(self) -> None:
         seeds = tuple(self.seeds)
+        if BYE in seeds:
+            raise ValueError(f"{BYE!r} cannot appear in seeds")
         if len(set(seeds)) != len(seeds):
             raise ValueError(f"seeds repeat athlete ids: {seeds}")
+        if self.groups is not None and BYE in self.groups:
+            raise ValueError(f"{BYE!r} cannot appear in groups")
         object.__setattr__(self, "seeds", seeds)
 
 
 def violations(bracket: Sequence[str], constraints: Constraints) -> tuple[str, ...]:
     """Human-readable constraint violations, sorted; empty means feasible.
 
-    Depends only on subtree membership, so it is invariant under subtree swaps (and hence under
-    :func:`canonical`). Raises ``ValueError`` if a constraint names an athlete not in the bracket
-    or the bracket has more seeds than slots.
+    Depends only on subtree membership and round-1 bye pairings, so it is invariant under
+    subtree swaps (and hence under :func:`canonical`). Raises ``ValueError`` if a constraint names
+    an athlete not in the bracket or the bracket is invalid.
     """
     order = _validate(bracket)
-    n = len(order)
-    slot = {a: i for i, a in enumerate(order)}
+    m = len(order)
+    slot = {a: i for i, a in enumerate(order) if a != BYE}
+    b_count = m - len(slot)
     seeds = constraints.seeds
     groups = dict(constraints.groups or {})
     unknown = sorted((set(seeds) | set(groups)) - set(slot), key=_sort_key)
@@ -361,7 +480,7 @@ def violations(bracket: Sequence[str], constraints: Constraints) -> tuple[str, .
 
     found: list[str] = []
     for b in range(2, len(seeds) + 1):
-        size = n // 2 ** math.ceil(math.log2(b))
+        size = m // 2 ** math.ceil(math.log2(b))
         for a in range(1, b):
             sa, sb = seeds[a - 1], seeds[b - 1]
             if slot[sa] // size == slot[sb] // size:
@@ -369,16 +488,23 @@ def violations(bracket: Sequence[str], constraints: Constraints) -> tuple[str, .
                     f"seed #{a} {sa} and seed #{b} {sb} share a subtree of size {size}"
                 )
 
+    for idx in range(min(b_count, len(seeds))):
+        s = seeds[idx]
+        if order[slot[s] ^ 1] != BYE:
+            found.append(f"seed #{idx + 1} {s} must receive a first-round bye")
+
     members: dict[str, list[str]] = {}
     for athlete, label in groups.items():
         members.setdefault(label, []).append(athlete)
     for label in sorted(members):
-        if len(members[label]) > n // 2:
+        if len(members[label]) > m // 2:
             found.append(
-                f"group {label!r} has {len(members[label])} members but only {n // 2} "
+                f"group {label!r} has {len(members[label])} members but only {m // 2} "
                 "first-round matches: no bracket can separate them"
             )
-    for i in range(0, n, 2):
+    for i in range(0, m, 2):
+        if BYE in order[i : i + 2]:
+            continue
         x, y = sorted(order[i : i + 2], key=_sort_key)
         if x in groups and y in groups and groups[x] == groups[y]:
             found.append(f"first-round match {x} vs {y}: both in group {groups[x]!r}")

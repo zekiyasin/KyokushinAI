@@ -326,3 +326,85 @@ def test_cli_smoke_a_real(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Part A" in out and "first response" in out and "exhaustive search is exact" in out
     assert "re-evaluations count against the budget" in out
+
+
+# ------------------------------------------------------------------ byes in local search
+
+
+def _bye_problem(n: int, seed: int = 0) -> Problem:
+    rng = np.random.default_rng(seed)
+    ids = tuple(f"P{i:02d}" for i in range(1, n + 1))
+    e = rng.uniform(1, 5, (n, n))
+    e = (e + e.T) / 2
+    p = rng.uniform(0.1, 0.9, (n, n))
+    win = np.triu(p, 1) + np.triu(1 - p, 1).T
+    n_rounds = (n - 1).bit_length()
+    return Problem(ids, e, win, (1.0,) * n_rounds)
+
+
+@pytest.mark.parametrize("n", [5, 6])
+def test_bye_neighbours_distinct_and_reachable(n):
+    problem = _bye_problem(n, seed=60 + n)
+    space = localsearch._Space(problem, None, localsearch.solver_rng(0))
+    start = problem.indices(next(enumerate_brackets(problem.athletes)))
+    seen = {canonical(problem.bracket_from_indices(start))}
+    queue = deque([start])
+    while queue:
+        cur = queue.popleft()
+        nbs = space._bye_neighbours(cur)
+        nb_canons = [canonical(problem.bracket_from_indices(nb)) for nb in nbs]
+        assert len(nb_canons) == len(set(nb_canons))
+        assert canonical(problem.bracket_from_indices(cur)) not in nb_canons
+        for nb, c in zip(nbs, nb_canons, strict=True):
+            if c not in seen:
+                seen.add(c)
+                queue.append(nb)
+    assert len(seen) == n_distinct(n)
+
+
+def test_bye_constrained_reachability_n5():
+    problem = _bye_problem(5, seed=71)
+    cons = Constraints(seeds=problem.athletes[:3])
+    feasible = {b for b in enumerate_brackets(problem.athletes) if is_feasible(b, cons)}
+    space = localsearch._Space(problem, cons, localsearch.solver_rng(0))
+    start = space.random_bracket()
+    seen = {canonical(problem.bracket_from_indices(start))}
+    queue = deque([start])
+    while queue:
+        for nb in space._bye_neighbours(queue.popleft()):
+            c = canonical(problem.bracket_from_indices(nb))
+            if c not in seen:
+                seen.add(c)
+                queue.append(nb)
+    assert seen == feasible
+
+
+@pytest.mark.parametrize("name", NAMES)
+@pytest.mark.parametrize("n", [5, 6, 7])
+def test_solvers_find_bye_optimum_constrained_and_unconstrained(name, n):
+    problem = _bye_problem(n, seed=80 + n)
+    cons = Constraints(
+        seeds=problem.athletes[:3],
+        groups={problem.athletes[2]: "c1", problem.athletes[4]: "c1"},
+    )
+    for c in (None, cons):
+        best = summarize(exhaustive_search(problem, c))["best_score"]
+        res = SOLVERS[name](problem, 1_500, seed=0, constraints=c)
+        assert res.score == pytest.approx(best, abs=1e-12)
+        if c is not None:
+            assert is_feasible(res.bracket, c)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_bye_n12_constrained_constructive_sampling_and_budget(name):
+    problem = _bye_problem(12, seed=92)
+    a = problem.athletes
+    cons = Constraints(
+        seeds=a[:4],
+        groups={a[0]: "g1", a[4]: "g1", a[5]: "g1", a[6]: "g2", a[7]: "g2"},
+    )
+    res = SOLVERS[name](problem, 150, seed=2, constraints=cons)
+    assert res.evaluations == 150
+    assert res.bracket == canonical(res.bracket)
+    assert is_feasible(res.bracket, cons)
+    assert res.score == pytest.approx(problem.score(res.bracket), abs=1e-12)

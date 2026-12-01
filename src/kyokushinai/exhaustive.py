@@ -1,15 +1,17 @@
-"""Exhaustive search over all distinct single-elimination brackets (N <= 8).
+"""Exhaustive search over all distinct single-elimination brackets (N <= 8, byes supported).
 
 Every distinct bracket is scored with the single objective (:meth:`Problem.score`, AGENTS.md
-section 6); nothing here computes its own score. For N=8 there are 8!/2**7 = 315 brackets, so the
-exact optimum and the full score distribution are available.
+section 6); nothing here computes its own score. For N=8 there are 8!/2**7 = 315 brackets (for
+N=6 with 2 byes there are 135; for N=5 with 3 byes there are 30), so the exact optimum and the
+full score distribution are available.
 
 Random-bracket baseline
     "A random bracket" has two possible definitions: uniform over the *distinct* brackets, or
-    uniform over slot permutations of the athletes. Each distinct bracket corresponds to exactly
-    ``N! / n_distinct(N) = 2**(N-1)`` permutations (128 for N=8; 8 for N=4), all with the same
-    score, so both definitions give the same distribution and the same mean. ``summarize()["mean"]``
-    is therefore the expected score of a random bracket (the baseline).
+    uniform over valid slot placements of the athletes and indistinguishable byes (no bye-vs-bye).
+    Each distinct bracket corresponds to the same number of valid slot assignments
+    (``2**(M-1) * B!`` for ``M = bracket_size(N)`` and ``B = M - N``), all with the same score,
+    so both definitions give the same distribution and the same mean. ``summarize()["mean"]`` is
+    therefore the expected score of a random bracket (the baseline).
 
 The win probability inside the objective is an assumption (see :mod:`kyokushinai.winprob`);
 results are reported for every k in ``K_VALUES``. The search is deterministic: no seed is needed.
