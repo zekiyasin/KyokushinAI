@@ -27,6 +27,10 @@ Kayıt silinmez; geçersiz kalırsa başına "geçersiz: incident-log #N" yazıl
 | D-3 | 2026-12-01 | Özellik modelleri ve tabanlar (ana) | sporcu-dışarıda ridge/all MAE 0.200531 (taban 0.457128); katılımcı-gruplu bölmede hiçbir model pair_mean'i belirgin geçmiyor |
 | D-4 | 2026-12-01 | Özellik modelleri ve tabanlar (duyarlılık: ilk yanıt) | D-3 ile aynı yön: ridge/all 0.190289, taban 0.433131 |
 | D-5 | 2026-12-01 | Permütasyon sağlaması (ridge) | hedef permütasyonu 0/200, özellik permütasyonu 0/1000 – 1/1000 gözleneni yakalıyor |
+| D-6 | 2026-12-01 | Tam arama, N=8 (315 kura) | k=2, eşit ağırlık: en yüksek puan 28.154561, rastgele kura ortalaması 27.265442; optimum k'ye bağlı |
+| D-7 | 2026-12-01 | Optimal kuranın kararlılığı | katılımcı bootstrap'inde ana optimum yinelemelerin 0.4325'inde optimum; örnek dışı kazanç 0.5388 (örnek içi 1.0418) |
+| D-8 | 2026-12-01 | Yerel arama, N=8 gerçek veri | bütçe 150: optimumu bulan tohum — tepe tırmanma 15/20, tavlama 10/20, rastgele arama 7/20 |
+| D-9 | 2026-12-01 | Yerel arama, SENTETİK N=16/32/64 | iki yerel arama eşit bütçeli rastgele aramayı her hücrede 25/25 geçiyor; tavlama tepe tırmanmadan iyi değil |
 
 ## Kayıtlar
 
@@ -153,3 +157,108 @@ Ortak notlar (D-1 … D-5):
 - **Sonuç — hedef permütasyonu (eşleşme etiketleri 28 eşleşme arasında karışır), permütasyon MAE ort / min, gözleneni yakalayan:** sporcu-dışarıda ridge/all 0.564051 / 0.495276, 0/200 · ridge/overall 0.533192 / 0.469657, 0/200; eşleşme-dışarıda ridge/all 0.549636 / 0.381201, 0/200 · ridge/overall 0.526908 / 0.471926, 0/200.
 - **Sonuç — özellik permütasyonu (sporcu tablosunun satırları 8 sporcu arasında karışır), medyan / min, gözleneni yakalayan, athlete_mean'i geçen:** sporcu-dışarıda ridge/all 0.691419 / 0.208521, 0/1000, 127/1000 · ridge/overall 0.579409 / 0.223072, 0/1000, 58/1000; eşleşme-dışarıda ridge/all 0.408441 / 0.143355, 1/1000, 166/1000 · ridge/overall 0.522062 / 0.211868, 0/1000, 13/1000.
 - **Yorum:** Hedefler karıştırılınca ridge taban düzeyine döner; özellikler yanlış sporcuya verilince avantaj kaybolur — kod yolunda hedef sızıntısı izi yok. Bu bir sağlamadır, anlamlılık testi değildir (8 sporcu, 8! permütasyon). `all` tablosu tam ranklıdır ve kısmen sporcu kimliği gibi çalışır: rastgele atanmış tabloların 166/1000'i eşleşme-dışarıda athlete_mean'i geçer; bu yüzden eşleşme-dışarıda "tabandan iyi" tek başına özelliklerin bilgi taşıdığını göstermez, ana kanıt sporcu-dışarıda protokolüdür. Bu sağlama, özellik değerlendiricileri ile anket katılımcılarının aynı kişiler olması olasılığını **dışlamaz**.
+
+Ortak notlar (D-6 … D-9, Faz 2):
+
+- **Commit:** kayıtlar `db2068b` + commit edilmemiş çalışma ağacı üzerinde koşuldu (2026-12-01);
+  sayıları üreten modüller (`winprob`, `objective`, `exhaustive`, `stability`, `synthetic`,
+  `localsearch`) o hash'te yoktur. Kod commit edilince bu satır o hash ile güncellenir.
+- **Eşleşme değeri:** anket ortalaması (K-6); model araya girmez. Duyarlılık = kişi başına ilk yanıt.
+- **Kazanma olasılığı VARSAYIMDIR (K-7):** `p(a yener b) = lojistik(k × (overall_a − overall_b))`;
+  maç sonucu verisi yoktur, k kestirilemez. Ana satır k=2. `overall` nesnel güç değil, 10
+  değerlendiricinin öznel puanıdır ve sporcunun eşleşmelerinin seyir zevkiyle ilişkilidir: k
+  büyüdükçe "çekici" sporcular ilerler ve rastgele kuranın puanı bile yükselir (D-7 ızgarasında
+  ortalama 25.5833 → 27.6718). Farklı k'lerin puanları birbiriyle karşılaştırılmaz.
+- **Amaç:** oynanan 7 maçın beklenen toplam seyir zevki (K-8: eşit tur ağırlığı; duyarlılık 1-2-4),
+  ağaç üzerinde kesin hesap (`objective.Problem.score`); bütün çözücüler aynı fonksiyonu çağırır.
+- **Kısıt yok (K-9):** gerçek 8 sporcunun analizi kısıtsızdır.
+- **İddia sınırı:** puanlar anketle ölçülen seyir zevki ve bir kazanma varsayımı üzerinedir;
+  "gerçekte en iyi kura", seyirci ya da gerçek turnuva hakkında hiçbir şey söylemez (AGENTS §5 #8).
+- **Sabitlenenler:** k değerleri, tur ağırlıkları, bütçeler, tohumlar ve çözücü hiperparametreleri
+  ilk koşudan önce sabitlendi (beyan; git geçmişiyle doğrulanamaz). Komşuluk düzeltmesi, tohum
+  akışlarının ayrılması, N'ye bağlı sentetik akış ve D-7 inceleme / yöntem denetiminden **sonra**
+  geldi (incident-log #3, #4).
+
+### D-6 · 2026-12-01 · Tam arama, N=8 (315 kura)
+
+- **Soru:** 8 sporcunun 315 farklı kurası içinde beklenen toplam seyir zevki en yüksek olan hangisi ve rastgele kuradan ne kadar yüksek?
+- **Komut:** `uv run python -m kyokushinai.exhaustive` (duyarlılık: `--first-response-only`)
+- **Commit / veri:** ortak not · `data/anon/`
+- **Tohum(lar):** yok (deterministik)
+- **Bölme / protokol:** bölme yok; 315 kuranın tamamı puanlanır; k ∈ {0, 1, 2, 5} × tur ağırlığı {eşit, 1-2-4}
+- **Taban:** rastgele kura = 315 kuranın ortalaması (her farklı kura eşit olasılıklı)
+- **Sonuç (ana: k=2, eşit ağırlık; n = 315 kura):** en yüksek 28.154561 — `((A1 A2) (A4 A7)) ((A3 A5) (A6 A8))`, tek kura · ortalama 27.265442 · std 0.330583 · medyan 27.236498 · en düşük 26.571032 · en yüksek − ortalama 0.889119 (7 maçta; maç başına kabaca 0.13 puan, 1–5 ölçeği) · en yüksek − en düşük 1.583529.
+- **Sonuç (k × ağırlık; en yüksek / ortalama / ana optimumun o hücredeki sırası / regret):**
+
+  | k | ağırlık | en yüksek | ortalama | ana optimumun sırası | regret |
+  |---|---|---|---|---|---|
+  | 0 | eşit | 27.1167 | 25.5833 | 144 | 1.4792 |
+  | 1 | eşit | 27.4237 | 26.6823 | 11 | 0.1472 |
+  | 2 | eşit | 28.1546 | 27.2654 | 1 | 0.0000 |
+  | 5 | eşit | 28.7346 | 27.6718 | 1 | 0.0000 |
+  | 0 | 1-2-4 | 45.2222 | 43.8571 | 117 | 1.2611 |
+  | 1 | 1-2-4 | 48.4929 | 47.1457 | 1 | 0.0000 |
+  | 2 | 1-2-4 | 50.7956 | 48.8360 | 1 | 0.0000 |
+  | 5 | 1-2-4 | 52.2043 | 49.9633 | 1 | 0.0000 |
+
+- **Sonuç (duyarlılık, ilk yanıt; k=2, eşit):** en yüksek 28.343758 (aynı kura) · ortalama 27.433841 · std 0.341837 · en düşük 26.760448 · fark 0.909917.
+- **Yorum:** Bu bir **nokta kestirimidir**; "optimal kura budur" diye okunmaz — belirsizliği D-7'dedir. Fark küçüktür ve seçim sonrası olduğu için iyimserdir (D-7). Optimum kazanma varsayımına bağlıdır: k=0 ve k=1'de (eşit ağırlık) başka kuralar en yüksek puanı alır; k=0'da ana kura 144. sıradadır, yani kazanç neredeyse tümüyle "güçlü olan kazanır" varsayımından gelir.
+
+### D-7 · 2026-12-01 · Optimal kuranın kararlılığı (gerçek veri, N=8)
+
+- **Soru:** Anket gürültüsü, özellik değerlendiricisi gürültüsü ve k belirsizliği D-6'nın kurasını ne kadar oynatıyor; "en yüksek − ortalama" farkı seçim yanlılığı taşıyor mu?
+- **Komut:** `uv run python -m kyokushinai.stability` (duyarlılık: `--first-response-only`; her biri yaklaşık 25 sn)
+- **Commit / veri:** ortak not · `data/anon/`
+- **Tohum(lar):** 0 (`SeedSequence([7007, 0])`, üç ayrı akış); 2000 bootstrap, 2000 bölme, 2000 değerlendirici bootstrap'i
+- **Bölme / protokol:** (1) `respondent_id` kümeli bootstrap, güç sabit; (2) 21/21 bölünmüş yarı — kura A yarısında seçilir, B yarısında puanlanır; (3) delete-one-respondent jackknife; (4) sabit ince k ızgarası; (5) E01–E10 bootstrap'i, anket sabit. k=2, eşit ağırlık. Betimleyici yeniden örnekleme; anlamlılık testi değildir. Sabit tutulanlar: 8 sporcu, 315 kura, kazanma varsayımı.
+- **Taban:** her yinelemede 315 kuranın ortalaması (rastgele kura)
+- **Sonuç (ana):**
+  - **Bootstrap:** D-6 kurası yinelemelerin 0.4325'inde en yüksek puanlı; en az bir yinelemede en yüksek olan 32 farklı kura var (ikinci en sık 0.2265). D-6 kurasının sırası: medyan 2, %90 23, %97.5 50, en kötü 128; ilk 5'te kalma payı 0.6360, ilk 10'da 0.7590. Regret: ortalama 0.1529, medyan 0.0493, %97.5 0.7214. 1. − 2. kura farkı tam veride 0.1039, bootstrap sd'si 0.4172, işaretin döndüğü pay 0.4160.
+  - **Seçim yanlılığı:** D-6 kurası − ortalama: 0.8837 ± 0.2905 (%2.5–97.5: 0.3462–1.4873); her yinelemede yeniden seçilince 1.0366. Bölünmüş yarı: örnek içi 1.0418 ± 0.1929, örnek dışı 0.5388 ± 0.2384 (%2.5–97.5: 0.0082–0.9665); örnek dışı farkın sıfır ya da altında olduğu pay 0.0220; seçilen kuranın örnek dışı sırası medyan 27, %90 87.1.
+  - **Jackknife:** 42 çıkarmanın 39'unda D-6 kurası en yüksek; en kötü sıra 4.
+  - **k ızgarası (0, 0.25, …, 2, 2.5, 3, 4, 5):** en yüksek puanlı kura k = 1, 1.25 ve 1.5'te değişir; k ≥ 1.5'te D-6 kurasıdır. k=0'da D-6 kurası 144. sırada ve ortalamanın 0.0542 üstündedir.
+  - **Değerlendirici bootstrap'i:** D-6 kurası 0.8830 payla en yüksek; 7 farklı kura; sıra en kötü 14.
+- **Sonuç (duyarlılık, ilk yanıt):** bootstrap payı 0.4055, 31 farklı kura; ilk 5'te 0.6165, ilk 10'da 0.7435; işaret dönme payı 0.3090; örnek dışı fark 0.5261 ± 0.2387, sıfır ya da altı payı 0.0215; jackknife 40/42; k ızgarasında aynı üç değişim noktası; değerlendirici bootstrap'i 0.8805.
+- **Yorum:** İlk kuralar arasındaki fark anket gürültüsünün altındadır: D-6 kurası yinelemelerin yarısından azında en yüksek puanlıdır ve ikinci kurayla sırası sık sık değişir; "tek optimal kura" denemez, "üst sıralardaki birkaç kura ayırt edilemez" denir. "En yüksek − rastgele" farkı seçim yanlılığı taşır; örnek dışında kabaca yarıya iner ama sıfırın üstünde kalır. Kura k < 1.5 varsayımında değişir. Güç tahminindeki belirsizlik kurayı anket gürültüsünden daha az oynatır.
+
+### D-8 · 2026-12-01 · Yerel arama, N=8 gerçek veri (bütçe 50 / 150)
+
+- **Soru:** Bütçeli rastgele arama, tepe tırmanma ve benzetimli tavlama, 315 kuradan az değerlendirmeyle D-6'nın en yüksek puanlı kurasını ne sıklıkla buluyor?
+- **Komut:** `uv run python -m kyokushinai.localsearch --part A` (duyarlılık: `--part A --first-response-only`)
+- **Commit / veri:** ortak not · `data/anon/`
+- **Tohum(lar):** çözücü tohumu 0–19 (akış `default_rng([5005, seed])`); bütçe 50 ve 150
+- **Bölme / protokol:** bölme yok; kesin optimum tam aramadan (D-6); k=2, eşit ağırlık. Bütçe = amaç fonksiyonu çağrısı; yeniden değerlendirme bütçeden düşer (rastgele arama yinelemeli çeker). Bütçe ≥ 315 ise tam arama kesindir, sezgisel yöntem gerekmez.
+- **Taban:** eşit bütçeli rastgele arama; kesin optimum 28.154561
+- **Sonuç (ana; optimumu bulan tohum · optimuma ortalama fark · ortalama sıra · ortalama farklı kura; n = 20 tohum):**
+
+  | Çözücü | Bütçe 50 | Bütçe 150 |
+  |---|---|---|
+  | rastgele arama | 0/20 · 0.177571 · 6.75 · 46.2 | 7/20 · 0.078129 · 2.40 · 117.2 |
+  | tepe tırmanma | 8/20 · 0.094150 · 3.55 · 44.9 | 15/20 · 0.028104 · 1.45 · 102.8 |
+  | benzetimli tavlama | 5/20 · 0.104270 · 3.55 · 34.1 | 10/20 · 0.067610 · 2.65 · 56.0 |
+
+- **Sonuç (duyarlılık, ilk yanıt; optimumu bulan tohum):** bütçe 50 — rastgele 0/20, tepe tırmanma 7/20, tavlama 2/20; bütçe 150 — rastgele 7/20, tepe tırmanma 15/20, tavlama 8/20.
+- **Yorum:** Tepe tırmanma eşit bütçeli rastgele aramadan sık bulur (bütçe 150'de 15/20'ye 7/20); tavlama arada kalır ve bu sabit, ayarlanmamış çizelgeyle tepe tırmanmanın gerisindedir. 20 tohumluk sayım tohum akışına duyarlıdır (düzeltme turunda yalnız akış değişince rastgele aramanın sayısı oynadı). Sonuç yalnız yöntem sağlamasıdır: 8 sporcuda doğru yöntem tam aramadır, ve D-7'ye göre "optimum"un kendisi gürültü içindedir.
+
+### D-9 · 2026-12-01 · Yerel arama, SENTETİK N=16/32/64
+
+- **Soru:** Eşit değerlendirme bütçesiyle tepe tırmanma ve tavlama, rastgele kuraya ve rastgele aramaya karşı ne kadar kazandırıyor? (**SENTETİK veri**)
+- **Komut:** `uv run python -m kyokushinai.localsearch --part B` (yaklaşık 165 sn)
+- **Commit / veri:** ortak not · **SENTETİK:** `synthetic.generate(SyntheticSpec(n, seed))`, akış `default_rng([n, seed])`, varsayılan parametreler (açık varsayım; ankete kalibre **değildir**); etiketler `synthetic-n16-seed0` … `synthetic-n64-seed4`
+- **Tohum(lar):** örnek tohumu 0–4 × çözücü tohumu 0–4 (akış `[5005, seed]`); bütçe 2 000 ve 10 000; rastgele kura tabanı ayrı akış, örnek başına 2 000 kura
+- **Bölme / protokol:** kesin optimum **bilinmez**; k=2 (varsayım), eşit ağırlık; eşli farklar aynı örnek ve aynı tohum indeksiyle. n = 25 koşu; aynı örneğin koşuları bağımsız değildir; standart hata, güven aralığı ya da p-değeri türetilmez.
+- **Taban:** (i) tek rastgele kura (örnek başına ortalama ve std); (ii) eşit bütçeli rastgele arama
+- **Sonuç — z (rastgele kura std'si biriminde kazanç) · maç başına kazanç · rastgele aramaya eşli fark ort ± sd, kazanılan koşu:**
+
+  | N | Bütçe | rastgele arama | tepe tırmanma | benzetimli tavlama |
+  |---|---|---|---|---|
+  | 16 | 2 000 | 3.279 · 0.2020 | 4.664 · 0.2868 · +1.2720 ± 0.3158, 25/25 | 4.471 · 0.2749 · +1.0938 ± 0.3714, 25/25 |
+  | 16 | 10 000 | 3.647 · 0.2248 | 4.792 · 0.2946 · +1.0469 ± 0.3584, 25/25 | 4.691 · 0.2886 · +0.9569 ± 0.3172, 25/25 |
+  | 32 | 2 000 | 3.299 · 0.1381 | 7.410 · 0.3110 · +5.3586 ± 0.7950, 25/25 | 7.290 · 0.3061 · +5.2079 ± 0.8687, 25/25 |
+  | 32 | 10 000 | 3.631 · 0.1521 | 7.597 · 0.3189 · +5.1694 ± 0.7621, 25/25 | 7.671 · 0.3220 · +5.2655 ± 0.7422, 25/25 |
+  | 64 | 2 000 | 3.357 · 0.1091 | 10.243 · 0.3330 · +14.1058 ± 1.1528, 25/25 | 10.126 · 0.3291 · +13.8628 ± 1.3458, 25/25 |
+  | 64 | 10 000 | 3.740 · 0.1216 | 11.401 · 0.3704 · +15.6751 ± 1.0044, 25/25 | 11.364 · 0.3690 · +15.5830 ± 0.9135, 25/25 |
+
+- **Sonuç — tavlama − tepe tırmanma, eşli (ort ± sd; tavlamanın iyi / eşit / kötü olduğu koşu):** N=16: −0.1782 ± 0.2337 (4 / 0 / 21) ve −0.0900 ± 0.1190 (2 / 2 / 21); N=32: −0.1507 ± 0.4864 (10 / 0 / 15) ve +0.0961 ± 0.4061 (17 / 0 / 8); N=64: −0.2430 ± 1.0216 (14 / 0 / 11) ve −0.0921 ± 0.8931 (10 / 0 / 15) — sırasıyla bütçe 2 000 ve 10 000.
+- **Yorum:** Sentetik örneklerde iki yerel arama da eşit bütçeli rastgele aramayı her hücrede 25 koşunun 25'inde geçer; maç başına kazanç sporcu sayısıyla artarken rastgele aramanınki azalır. Tavlama tepe tırmanmadan iyi değildir (altı hücrenin beşinde ortalama fark negatif) — bu yalnız bu sabit, ayarlanmamış çizelge için geçerlidir. Kesin optimum bilinmediği için "optimuma yakın" denemez; yalnız "rastgele aramadan iyi" denir. Sonuç tek bir üreteç parametre kümesine dayanır ve **sentetiktir; gerçek 8 sporcuya ya da gerçek turnuvaya mal edilmez.**
+

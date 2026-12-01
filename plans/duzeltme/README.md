@@ -1,6 +1,6 @@
 # duzeltme
 
-**Durum:** sürüyor — Faz 1 bitti (2026-12-01); Faz 0'da f0-04 (README) açık; sırada Faz 2 (f2-01)  ·  **Sahip:** zekiyasin  ·  **Başlangıç:** 2026-12-01
+**Durum:** sürüyor — Faz 1 ve Faz 2 bitti (2026-12-01); Faz 0'da f0-04 (README) açık; sırada Faz 3 (f3-01)  ·  **Sahip:** zekiyasin  ·  **Başlangıç:** 2026-12-01
 
 ## Amaç
 
@@ -24,6 +24,10 @@ Açık karar yok.
 | K-2 | Python 3.12 (`.python-version`). PyTorch bu sürümde **denenmedi**; Faz 3'te `uv add torch` ile doğrulanır. | 2026-12-01 |
 | K-3 | Faz 3'te RL: **önce kendi maskeli DQN'imiz** (PyTorch; özgün kodun düzeltilmişi), **sonra** karşılaştırma için sb3-contrib MaskablePPO. | kullanıcı, 2026-12-01 |
 | K-5 | Aynı addan birden çok anket yanıtı (45 yanıt, 42 farklı ad; R02 iki, R29 üç yanıt, puanları farklı; aynı ad farklı kişiler de olabilir — bilinmiyor): **ana analizde hepsi kalır**; katılımcı-gruplu bölmede aynı `respondent_id` tek tarafta durur. **Duyarlılık:** "kişi başına ilk yanıt" sonucu yanında raporlanır. | kullanıcı, 2026-12-01 |
+| K-6 | Faz 2'de 8 gerçek sporcunun eşleşme değeri **anket ortalamasıdır** (45 yanıt; ölçülü 28 eşleşme). Model araya girmez. Sentetik sporcuların değerleri üreteçten gelir ve sentetik diye etiketlenir. | kullanıcı, 2026-12-01 |
+| K-7 | Kazanma olasılığı **varsayımdır** (maç sonucu verisi yok): `p(a yener b) = lojistik(k × (overall_a − overall_b))`, `overall` = altı özellik ortalamasının ortalaması. `k` veriyle kestirilemez; sonuç **k ∈ {0, 1, 2, 5}** için verilir (k=0 yazı-tura; ana satır k=2; değerler koşudan önce sabitlendi) ve optimal kuranın k'ye bağlılığı raporlanır. | kullanıcı, 2026-12-01 |
+| K-8 | Tur ağırlığı: ana analizde **eşit** (her maç 1) — amaç oynanan maçların beklenen toplam seyir zevki. Duyarlılık: sonraki tur iki kat (N=8'de 1, 2, 4). | kullanıcı, 2026-12-01 |
+| K-9 | Kısıtlar (seri başı, aynı kulüp ayrımı): mekanizma amaç modülünde isteğe bağlı girdi olarak bulunur ve sentetik etiketlerle test edilir; **gerçek 8 sporcunun analizi kısıtsızdır** (veride kulüp ve resmî seri başı yok; uydurma etiket atanmaz). | kullanıcı, 2026-12-01 |
 
 ## Görevler
 
@@ -47,15 +51,20 @@ Kimlik öneki faza göre: `f0-`, `f1-` … Atama: `opus-uzman` / `sonnet-gelisti
 **Faz 1'den Faz 2'ye taşınanlar (açık):**
 
 - Özellik değerlendiricileri (E01–E10) ile anket katılımcıları (R01–R42) aynı kişiler mi — yalnız arşivdeki ad eşlemesinden sayılabilir (ad yazmadan, yalnız kesişim sayısı). Sayılana kadar D-3'ün iddia sınırı geçerli.
-- Faz 2 hangi seyir zevki değerini kullanacak: bu 8 sporcunun 28 eşleşmesi zaten ölçülü (anket ortalaması doğrudan kullanılabilir); model yalnız ölçülmemiş sporcular için gerekir. Model seçilecekse kural önceden yazılır — D-3 tablosundan "en iyi" satırı seçmek iyimser olur.
 
 ### Faz 2 — Amaç fonksiyonu ve arama
 
-- [ ] f2-01 · kazanma olasılığı modeli (özellik / derece → p(a yener b)); veri yok, varsayım açıkça yazılır · opus-uzman
-- [ ] f2-02 · amaç: turnuvanın beklenen toplam seyir zevki (tur ağırlıklı), ağaç üzerinde tam hesap; kısıtlar: seri başı, aynı kulüp ayrımı · bitti: N=4'te elle hesapla eşleşen test · bağımlı: f2-01 · opus-uzman
-- [ ] f2-03 · tam arama (N=8, 315 kura) → kesin optimum ve dağılım · bağımlı: f2-02 · sonnet-gelistirici
-- [ ] f2-04 · sentetik sporcu üreteci (N=16/32/64), etiketli (AGENTS §5 #5) · sonnet-gelistirici
-- [ ] f2-05 · yerel arama / benzetimli tavlama · bitti: N=8'de optimumu buluyor; N=16–64'te rastgele kuraya karşı ölçüm · bağımlı: f2-03, f2-04 · opus-uzman
+- [x] f2-01 · kazanma olasılığı modeli (`kyokushinai.winprob`): `lojistik(k × overall farkı)`, k ∈ {0, 1, 2, 5}; varsayım olduğu kodda ve çıktılarda yazılı (K-7) (2026-12-01)
+- [x] f2-02 · amaç (`kyokushinai.objective`): beklenen toplam seyir zevki (tur ağırlıklı), ağaç üzerinde kesin hesap; kanonik kura, 315 kuranın sayımı; kısıt mekanizması (seri başı ayrımı; aynı gruptan ilk tur eşleşmesi yok — en dar kural) sentetik etiketlerle testli · N=4 elle hesap ve N=8 kaba kuvvet testleri (2026-12-01)
+- [x] f2-03 · tam arama (`kyokushinai.exhaustive`) ve kararlılık (`kyokushinai.stability`; denetim sonrası eklendi) · deney günlüğü D-6, D-7 (2026-12-01). **Sonuç:** en yüksek puanlı kura rastgele kuradan az farklı, anket gürültüsü altında kararsız ve kazanma varsayımına bağlı; ayrıntı D-7'de.
+- [x] f2-04 · sentetik sporcu üreteci (`kyokushinai.synthetic`): N'ye bağlı tohumlu akış (incident-log #4), her çıktı "synthetic" etiketli, `data/` altına yazmaz; parametreler açık varsayım (2026-12-01)
+- [x] f2-05 · yerel arama / benzetimli tavlama (`kyokushinai.localsearch`): rastgele arama, tepe tırmanma, tavlama; ortak bütçe sayacı · deney günlüğü D-8, D-9 (2026-12-01). "N=8'de optimumu buluyor" ölçütü **bütçeye bağlı** karşılandı: bütçe 150'de (315'in altı) tepe tırmanma 15/20, tavlama 10/20 tohumda; bütçe ≫ 315 testi yalnız doğruluk sağlamasıdır. Sentetik N=16–64'te iki yerel arama eşit bütçeli rastgele aramayı geçiyor; tavlama tepe tırmanmadan iyi değil (incident-log #3).
+
+**Faz 2'den Faz 3'e taşınanlar (açık):**
+
+- N=8'de RL'in ölçülecek bir avantajı yoktur (tam arama kesin; D-7'ye göre "optimum" zaten gürültü içinde). Faz 3'ün anlamlı karşılaştırması sentetik N ≥ 16'da, **tepe tırmanmaya** karşıdır — D-9'da en güçlü taban odur, rastgele arama değil.
+- Sentetik sonuçlar tek bir üreteç parametre kümesine dayanıyor; f3-03 karşılaştırmasında üreteç duyarlılığı (ör. güç–çekicilik ilişkisi olmadan) ayrıca koşulmalı.
+- Kulüp ayrımı en dar kuralla (ilk tur) uygulandı; "olabildiğince geç karşılaşma" kuralı istenirse bu bir kullanıcı kararıdır.
 
 ### Faz 3 — RL
 
