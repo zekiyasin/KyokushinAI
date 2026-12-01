@@ -48,7 +48,6 @@ Kimlik öneki faza göre: `f0-`, `f1-` … Atama: `opus-uzman` / `sonnet-gelisti
 
 - Özellik değerlendiricileri (E01–E10) ile anket katılımcıları (R01–R42) aynı kişiler mi — yalnız arşivdeki ad eşlemesinden sayılabilir (ad yazmadan, yalnız kesişim sayısı). Sayılana kadar D-3'ün iddia sınırı geçerli.
 - Faz 2 hangi seyir zevki değerini kullanacak: bu 8 sporcunun 28 eşleşmesi zaten ölçülü (anket ortalaması doğrudan kullanılabilir); model yalnız ölçülmemiş sporcular için gerekir. Model seçilecekse kural önceden yazılır — D-3 tablosundan "en iyi" satırı seçmek iyimser olur.
-- D-1 … D-5 kayıtlarındaki commit alanı, kod commit edilince o hash ile güncellenir.
 
 ### Faz 2 — Amaç fonksiyonu ve arama
 

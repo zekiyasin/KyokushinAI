@@ -32,9 +32,8 @@ Kayıt silinmez; geçersiz kalırsa başına "geçersiz: incident-log #N" yazıl
 
 Ortak notlar (D-1 … D-5):
 
-- **Commit:** kayıtlar `f2dafaf` + commit edilmemiş çalışma ağacı üzerinde koşuldu (2026-12-01);
-  sayıları üreten modüller (`data`, `eval`, `agreement`, `features`, `models`, `permcheck`) o hash'te
-  yoktur. Kod commit edilince bu satır o hash ile güncellenir.
+- **Commit:** `d123a2e`. Kayıtlar bu commit'in içeriğiyle aynı çalışma ağacında, commit atılmadan
+  hemen önce koşuldu (2026-12-01); komutlar o hash'te aynı çıktıyı verir.
 - **Veri:** `data/anon/` — 8 sporcu, 28 eşleşme, 45 yanıt / 42 `respondent_id`, 1.260 puan.
   Duyarlılık = `first_response_only` (kişi başına en küçük `response_id`; 42 yanıt, 1.176 puan;
   bunun zamanca ilk yanıt olduğu doğrulanamadı — zaman damgası silinmiş). K-5 kararı: ana analizde
