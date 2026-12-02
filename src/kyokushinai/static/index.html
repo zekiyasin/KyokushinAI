@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>KyokushinAI — Fikstür Stüdyosu ve Deney Vitrini</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <h1>KyokushinAI <span class="brand-sub">Fikstür Stüdyosu</span></h1>
+        <p class="brand-desc">
+          Tek eleme turnuva kurası puanlama, bay destekli öneri ve bilimsel deney vitrini
+        </p>
+      </div>
+      <div class="header-controls">
+        <label class="theme-picker">
+          <span>Tema</span>
+          <select id="theme-select" aria-label="Renk teması">
+            <option value="system">Sistem</option>
+            <option value="light">Açık</option>
+            <option value="dark">Koyu</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="honesty-bar" role="region" aria-label="Yöntem ve veri sınırları">
+      <span class="badge badge-proxy" title="Gerçek seyirci sayısı verisi yoktur; 1–5 anket seyir zevki puanı vekil göstergedir (K-10)">
+        Vekil Gösterge (K-10): 1–5 seyir zevki puanı (kişi sayısı değil)
+      </span>
+      <span class="badge badge-win" title="Maç sonucu verisi olmadığı için kazanma olasılığı lojistik varsayımdır (K-7)">
+        Kazanma Varsayımı (K-7): lojistik(k × güç farkı)
+      </span>
+      <span id="active-source-badge" class="badge badge-source">
+        Kaynak: Anket Ortalaması (A1–A8)
+      </span>
+      <span id="synthetic-badge" class="badge badge-synthetic" hidden>
+        SENTETİK VERİ — gerçek ölçüm değildir
+      </span>
+    </div>
+  </header>
+
+  <main class="main-shell">
+    <div class="tabs-shell">
+      <div class="tablist" role="tablist" aria-label="KyokushinAI çalışma alanları">
+        <button type="button" role="tab" id="studio-tab" aria-selected="true" tabindex="0">
+          Fikstür Stüdyosu
+        </button>
+        <button type="button" role="tab" id="matrix-tab" aria-selected="false" tabindex="-1">
+          Eşleşme Matrisi &amp; Sporcular
+        </button>
+        <button type="button" role="tab" id="findings-tab" aria-selected="false" tabindex="-1">
+          Deney Vitrini (D-1 … D-12)
+        </button>
+      </div>
+
+      <div class="tabpanels-grid">
+        <!-- Panel 1: Studio -->
+        <div role="tabpanel" id="studio-panel" aria-labelledby="studio-tab" tabindex="0">
+          <div class="panel-surface studio-layout">
+            <aside class="controls-card" aria-label="Turnuva ayarları">
+              <div class="control-group">
+                <h2 class="section-title">1. Katılımcı Kaynağı</h2>
+                <div class="segmented" role="radiogroup" aria-label="Katılımcı kaynağı">
+                  <label class="seg-option">
+                    <input type="radio" name="source-mode" value="known" checked>
+                    <span>Gerçek Sporcular (A1–A8)</span>
+                  </label>
+                  <label class="seg-option">
+                    <input type="radio" name="source-mode" value="custom">
+                    <span>Yeni / CSV / Sentetik</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Known athletes panel -->
+              <div id="known-controls" class="control-group">
+                <div class="group-header">
+                  <span class="group-label">Sporcular, Seri Başı ve Kulüp</span>
+                  <button type="button" id="select-all-known" class="btn btn-ghost btn-sm">
+                    Tümü (8)
+                  </button>
+                </div>
+                <div id="known-list" class="known-list"></div>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="first-only-check">
+                  <span>Kişi başına ilk yanıt (K-5 duyarlılığı)</span>
+                </label>
+              </div>
+
+              <!-- Custom / synthetic athletes panel -->
+              <div id="custom-controls" class="control-group" hidden>
+                <div class="group-header">
+                  <span class="group-label">Sentetik Hazır Kümeler</span>
+                </div>
+                <div class="preset-row">
+                  <button type="button" class="btn btn-ghost btn-sm preset-btn" data-n="6">N=6 (2 bay)</button>
+                  <button type="button" class="btn btn-ghost btn-sm preset-btn" data-n="8">N=8</button>
+                  <button type="button" class="btn btn-ghost btn-sm preset-btn" data-n="12">N=12 (4 bay)</button>
+                  <button type="button" class="btn btn-ghost btn-sm preset-btn" data-n="16">N=16</button>
+                  <button type="button" class="btn btn-ghost btn-sm preset-btn" data-n="32">N=32</button>
+                </div>
+                <div class="inline-fields">
+                  <label>
+                    <span>Sentetik rho</span>
+                    <input type="number" id="syn-rho" value="0.7" min="-1" max="1" step="0.1">
+                  </label>
+                  <label>
+                    <span>Sentetik tohum</span>
+                    <input type="number" id="syn-seed" value="0" min="0" step="1">
+                  </label>
+                </div>
+
+                <label class="field-label">
+                  <span>Özellik şeması (K-12 otomatik model)</span>
+                  <select id="schema-mode">
+                    <option value="overall">Yalnız overall (ridge/overall)</option>
+                    <option value="attrs">6 özellik (ridge/overall)</option>
+                    <option value="all">Tam: 6 özellik + kilo + derece (ridge/all)</option>
+                  </select>
+                </label>
+
+                <label class="field-label">
+                  <span>CSV yükle (<code>athlete_id</code> + sütunlar)</span>
+                  <input type="file" id="csv-upload" accept=".csv,text/csv">
+                </label>
+
+                <div class="group-header">
+                  <span class="group-label">Katılımcı Tablosu (<span id="custom-count">0</span>)</span>
+                  <button type="button" id="add-participant-btn" class="btn btn-ghost btn-sm">+ Ekle</button>
+                </div>
+                <div tabindex="0" role="region" aria-label="Katılımcı düzenleme tablosu" class="table-wrapper custom-table-wrap">
+                  <table class="compact-table" id="custom-table">
+                    <thead id="custom-thead"></thead>
+                    <tbody id="custom-tbody"></tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="control-group">
+                <h2 class="section-title">2. Amaç &amp; Arama Parametreleri</h2>
+                <div class="inline-fields">
+                  <label>
+                    <span>Kazanma eğimi k (K-7)</span>
+                    <select id="k-select">
+                      <option value="0">0 (yazı-tura)</option>
+                      <option value="1">1</option>
+                      <option value="2" selected>2 (ana)</option>
+                      <option value="5">5</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Tur ağırlığı (K-8)</span>
+                    <select id="weights-select">
+                      <option value="equal" selected>Eşit (1, 1, …)</option>
+                      <option value="doubling">Katlanan (1, 2, 4, …)</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="inline-fields">
+                  <label>
+                    <span>Bütçe (N &gt; 8)</span>
+                    <input type="number" id="budget-input" value="2000" min="10" max="20000" step="100">
+                  </label>
+                  <label>
+                    <span>Çözücü tohumu</span>
+                    <input type="number" id="seed-input" value="0" min="0" step="1">
+                  </label>
+                </div>
+              </div>
+
+              <div class="action-stack">
+                <button type="button" id="recommend-btn" class="btn btn-primary">
+                  En İyi Fikstürü Öner
+                </button>
+                <button type="button" id="random-btn" class="btn btn-secondary">
+                  Rastgele Kura Çek
+                </button>
+              </div>
+            </aside>
+
+            <section class="workspace" aria-label="Fikstür sonucu ve etkileşimli ağaç">
+              <div id="error-banner" class="alert alert-error" role="alert" hidden></div>
+              <div id="warnings-box" class="warnings-box" aria-live="polite"></div>
+
+              <div class="kpi-grid" aria-label="Özet metrikler">
+                <article class="kpi-card">
+                  <div class="kpi-label">Beklenen Toplam Seyir Zevki</div>
+                  <div class="kpi-value" id="kpi-score">—</div>
+                  <div class="kpi-sub" id="kpi-per-match">—</div>
+                </article>
+                <article class="kpi-card">
+                  <div class="kpi-label">Rastgele Kuraya Göre Kazanç</div>
+                  <div class="kpi-value" id="kpi-gain">—</div>
+                  <div class="kpi-sub" id="kpi-baseline">—</div>
+                </article>
+                <article class="kpi-card">
+                  <div class="kpi-label">Sıra / Yüzdelik Dilim</div>
+                  <div class="kpi-value" id="kpi-rank">—</div>
+                  <div class="kpi-sub" id="kpi-pct">—</div>
+                </article>
+                <article class="kpi-card">
+                  <div class="kpi-label">Yapı, Çözücü &amp; Kısıt</div>
+                  <div class="kpi-value" id="kpi-structure">—</div>
+                  <div class="kpi-sub" id="kpi-constraints">—</div>
+                </article>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <h2 class="section-title">Etkileşimli Turnuva Ağacı</h2>
+                    <p id="swap-hint" class="muted-note">
+                      1. turdaki iki slota sırayla tıklayarak sporcu/bay takası yapın; puan anında yeniden hesaplanır.
+                    </p>
+                  </div>
+                  <button type="button" id="clear-swap-btn" class="btn btn-ghost btn-sm" hidden>
+                    Seçimi İptal Et
+                  </button>
+                </div>
+
+                <div id="bracket-tree" class="bracket-tree" aria-live="polite"></div>
+
+                <form id="bracket-form" class="bracket-form">
+                  <label class="bracket-input-wrap">
+                    <span class="sr-only">Fikstür metni</span>
+                    <input type="text" id="bracket-text" placeholder="((A1 A2) (A4 A7)) ((A3 A5) (A6 A8))">
+                  </label>
+                  <button type="submit" class="btn btn-secondary">Metinden Puanla</button>
+                </form>
+              </div>
+
+              <div class="two-col-cards">
+                <div class="card">
+                  <h2 class="section-title">Tur Bazlı Katkı</h2>
+                  <div id="round-bars" class="bar-list"></div>
+                </div>
+
+                <div class="card">
+                  <h2 class="section-title">k Varsayımı Duyarlılığı (K-7)</h2>
+                  <div tabindex="0" role="region" aria-labelledby="k-sens-cap" class="table-wrapper">
+                    <table class="data-table">
+                      <caption id="k-sens-cap" class="sr-only">k değerlerine göre kura puanları</caption>
+                      <thead>
+                        <tr>
+                          <th>k</th>
+                          <th>Puan</th>
+                          <th>Rastgele Ort.</th>
+                          <th>Fark</th>
+                          <th>Sıra / Regret</th>
+                        </tr>
+                      </thead>
+                      <tbody id="k-sens-tbody"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- Panel 2: Matrix & Athletes -->
+        <div role="tabpanel" id="matrix-panel" aria-labelledby="matrix-tab" hidden="until-found">
+          <div class="panel-surface stack-lg">
+            <div class="card">
+              <h2 class="section-title">Etkin Problem: Eşleşme Seyir Zevki Matrisi E[a, b]</h2>
+              <p class="muted-note" id="matrix-source-note">
+                Gerçek sporcularda anket ortalaması (45 yanıt), yeni katılımcılarda Ridge tahminidir.
+              </p>
+              <div tabindex="0" role="region" aria-label="Eşleşme seyir zevki matrisi" class="table-wrapper">
+                <table class="heatmap-table" id="enjoyment-matrix-table"></table>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2 class="section-title">Etkin Problem: Varsayılan Kazanma Olasılığı W[a, b] (K-7)</h2>
+              <p class="muted-note">
+                Satır sporcusunun sütun sporcusunu yenme olasılığı: <code>logistic(k × (overall_a − overall_b))</code>.
+              </p>
+              <div tabindex="0" role="region" aria-label="Kazanma olasılığı matrisi" class="table-wrapper">
+                <table class="heatmap-table" id="win-matrix-table"></table>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2 class="section-title">Gerçek 8 Sporcu Özeti (data/anon/)</h2>
+              <p class="muted-note">
+                10 özellik değerlendiricisinin (E01–E10) 1–5 puan ortalamaları ve 2022–2024 derece özeti.
+              </p>
+              <div tabindex="0" role="region" aria-label="Gerçek 8 sporcu tablosu" class="table-wrapper">
+                <table class="data-table" id="athletes-summary-table"></table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Panel 3: Experiments D-1..D-12 -->
+        <div role="tabpanel" id="findings-panel" aria-labelledby="findings-tab" hidden="until-found">
+          <div class="panel-surface stack-lg">
+            <div class="card">
+              <h2 class="section-title">Bilimsel Bulgular Özeti (D-1 … D-12)</h2>
+              <p class="muted-note">
+                Aşağıdaki tüm sayılar <code>docs/deney-gunlugu.md</code> kayıtlarından birebir alınmıştır;
+                olumsuz sonuçlar da aynen raporlanır (AGENTS.md §5 #1, #7).
+              </p>
+              <div id="findings-summary-cards" class="kpi-grid"></div>
+            </div>
+
+            <div class="two-col-cards">
+              <div class="card">
+                <h2 class="section-title">Faz 1 — Seyir Zevki Modelleri (D-2, D-3: MAE)</h2>
+                <p class="muted-note">
+                  Sporcu-dışarıda ve eşleşme-dışarıda <code>ridge/all</code> tabanı geçer; ancak yeni katılımcı
+                  (<code>respondent_grouped</code>) bölmesinde hiçbir model <code>pair_mean</code> (0.315512)
+                  tabanını belirgin geçemez.
+                </p>
+                <div tabindex="0" role="region" aria-label="Faz 1 model MAE tablosu" class="table-wrapper">
+                  <table class="data-table" id="exp-models-table"></table>
+                </div>
+              </div>
+
+              <div class="card">
+                <h2 class="section-title">Faz 3 — Gerçek N=8 RL vs Sezgiseller (D-11)</h2>
+                <p class="muted-note">
+                  Tam arama optimumu: <strong>28.154561</strong> (315 kura, rastgele ortalama 27.265442).
+                  Maskeli RL sıfır geçersiz aksiyonla çalışır ve bütçe 500'de optimumu görür.
+                </p>
+                <div tabindex="0" role="region" aria-label="Faz 3 N=8 tablosu" class="table-wrapper">
+                  <table class="data-table" id="exp-rl-n8-table"></table>
+                </div>
+              </div>
+            </div>
+
+            <div class="two-col-cards">
+              <div class="card">
+                <h2 class="section-title">Faz 3 — Sentetik N=16/32 (D-12, Eşit Bütçe = 2 000)</h2>
+                <p class="muted-note">
+                  <strong>SENTETİK VERİ:</strong> RL her hücrede <code>random_search</code>'ü geçer, ancak
+                  <strong>hiçbir hücrede (0/5) <code>hill_climb</code>'ı geçemez</strong>.
+                </p>
+                <div tabindex="0" role="region" aria-label="Faz 3 sentetik eşit bütçe tablosu" class="table-wrapper">
+                  <table class="data-table" id="exp-rl-syn-table"></table>
+                </div>
+              </div>
+
+              <div class="card">
+                <h2 class="section-title">Faz 3 — Eşit Duvar Saati Süresi (D-12, N=32, 5.55 s)</h2>
+                <p class="muted-note">
+                  <code>masked_dqn</code>'in 2 000 bölüm için harcadığı 5.55 saniyede <code>hill_climb</code>
+                  102 529.8 kura değerlendirir (124.3432 vs 118.8810).
+                </p>
+                <div id="exp-wall-bars" class="bar-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

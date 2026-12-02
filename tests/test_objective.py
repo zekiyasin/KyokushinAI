@@ -15,6 +15,7 @@ from kyokushinai.data import ANON_DIR, ATHLETES, first_response_only, load_ratin
 from kyokushinai.objective import (
     BYE,
     Constraints,
+    MatchNode,
     Problem,
     bracket_size,
     canonical,
@@ -587,3 +588,28 @@ def test_real_problem_options():
     assert np.array_equal(
         problem.enjoyment[~np.eye(8, dtype=bool)], first.to_numpy()[~np.eye(8, dtype=bool)]
     )
+
+
+@pytest.mark.parametrize(
+    ("n", "bracket", "weights"),
+    [
+        (4, ("A1", "A3", "A2", "A4"), (1.0, 1.0)),
+        (6, ("A1", BYE, "A3", "A4", "A2", BYE, "A5", "A6"), (1.0, 2.0, 4.0)),
+        (8, ("A1", "A2", "A4", "A7", "A3", "A5", "A6", "A8"), (1.0, 1.0, 1.0)),
+        (8, ("A1", "A2", "A4", "A7", "A3", "A5", "A6", "A8"), (1.0, 2.0, 4.0)),
+    ],
+)
+def test_tree_nodes_match_breakdown_and_sum_to_one(n, bracket, weights):
+    problem = _random_problem(n, seed=400 + n, weights=weights)
+    rounds = problem.tree_nodes(bracket)
+    assert len(rounds) == problem.n_rounds
+    per_round = [sum(node.weighted_enjoyment for node in rnd) for rnd in rounds]
+    assert per_round == pytest.approx(list(problem.breakdown(bracket)), abs=1e-12)
+    for rnd in rounds:
+        for node in rnd:
+            assert isinstance(node, MatchNode)
+            assert sum(p for _, p in node.advance_probs) == pytest.approx(1.0, abs=1e-12)
+            if node.is_bye:
+                assert node.round_index == 1
+                assert node.expected_enjoyment == 0.0
+                assert node.weighted_enjoyment == 0.0

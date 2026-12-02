@@ -12,6 +12,7 @@ yalnız `data/anon/` okunur (AGENTS §5 #6).
 | Arama & kararlılık (Faz 2) | `exhaustive.py`, `stability.py`, `synthetic.py`, `localsearch.py` | `N <= 8` için tam arama (`n_distinct`), yeniden örnekleme kararlılığı, `N >= 16` sentetik örnek üreteci ve ortak bütçeli (`BudgetedObjective`) `random_search`, `hill_climb`, `simulated_annealing`. |
 | Öneri & puanlama (Faz 2.5) | `recommend.py` | Bilinen `A1–A8` (anket ortalaması) veya yeni katılımcılar (otomatik `ridge/all` vs `ridge/overall`, K-12) için fikstür puanlama (`score_fixture`) ve en yüksek puanlı fikstür önerisi (`recommend_fixture`, `N <= 8` tam arama / `N > 8` `hill_climb`). |
 | Pekiştirmeli öğrenme (Faz 3) | `env.py`, `dqn.py`, `rl_benchmark.py` | Çıkmazsız aksiyon maskeli `BracketEnv` (bay destekli), PyTorch maskeli Double-DQN (`masked_dqn`), `sb3-contrib` `MaskablePPO` (`maskable_ppo`) ve beş çözücülü eşit çağrı / eşit duvar saati kıyaslaması. |
+| Görsel vitrin & arayüz | `ui.py`, `static/` | Standart kütüphane (`ThreadingHTTPServer`) tabanlı yerel web stüdyosu: etkileşimli kura ağacı (1. tur takaslı canlı puanlama), ısı haritaları ve `D-1..D-12` deney vitrini. |
 
 ## Bay (BYE) temsili (`K-13`)
 

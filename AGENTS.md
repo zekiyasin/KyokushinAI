@@ -10,7 +10,7 @@ numaraları başka dokümanlardan `AGENTS.md §N` olarak anılır, numarayı kay
 
 Proje: 8 sporcunun 28 olası eşleşmesi için anketle toplanan "seyir zevki" puanlarından bir model
 kurup turnuva kurasını (bracket) bu modele göre optimize etmek. Bir üniversite dersi notebook'u
-olarak başladı; şu an düzeltme çalışması sürüyor ([plans/duzeltme/](plans/duzeltme/README.md)).
+olarak başladı; düzeltme çalışması tamamlandı ([plans/_arsiv/duzeltme/](plans/_arsiv/duzeltme/README.md)).
 
 ```
 KyokushinAI/
@@ -64,9 +64,9 @@ Bu projenin en pahalı hatası buradan çıktı (bkz. [docs/mevcut-durum.md](doc
 | 1 | **Rapora, README'ye, dokümana giren her sayı** [docs/deney-gunlugu.md](docs/deney-gunlugu.md)'de bir kayda dayanır: komut, tohum, commit, veri sürümü. Kaydı olmayan sayı yazılmaz; "yaklaşık", "beklenen" sayı uydurulmaz. |
 | 2 | **Hedef değişken gerçek ölçümdür.** Bir modelin çıktısı başka bir modelin hedefi yapılmaz (özgün notebook'taki hata). Türetilmiş hedef kullanılıyorsa adıyla ve gerekçesiyle yazılır. |
 | 3 | **Değerlendirme, modelin göreceği soruya uyar.** Aynı eşleşmenin ya da aynı sporcunun satırları eğitim ve test arasında bölünmez; bölme grup bazlıdır (sporcu-dışarıda / eşleşme-dışarıda). Her metrik bir **tabanla** (genel ortalama, rastgele kura) birlikte verilir. |
-| 4 | **Örnek sayısı yazılır.** 8 sporcu, 28 eşleşme, 45 anket yanıtı (42 farklı ad — üç yanıt aynı adlardan, plans/duzeltme K-5), 1.260 puan; sporcu başına 10 değerlendiriciden 6 özellik puanı. Küçük kümede tek bölmenin R²'si raporlanmaz; kat ortalaması ve yayılımı verilir. |
+| 4 | **Örnek sayısı yazılır.** 8 sporcu, 28 eşleşme, 45 anket yanıtı (42 farklı ad — üç yanıt aynı adlardan, plans/_arsiv/duzeltme K-5), 1.260 puan; sporcu başına 10 değerlendiriciden 6 özellik puanı. Küçük kümede tek bölmenin R²'si raporlanmaz; kat ortalaması ve yayılımı verilir. |
 | 5 | **Sentetik veri sentetik diye etiketlenir** — dosya adında, sütunda ve raporda. Sentetik sonuç gerçek veriye mal edilmez. |
-| 6 | **Kişisel veri:** ham `data/*.csv`, özgün notebook'lar ve çıktıları gerçek sporcu ve katılımcı adları ile zaman damgaları taşır. Yeni dosyaya, teste, dokümana, plana, commit mesajına gerçek ad **yazılmaz**; takma kimlik kullanılır (sporcu A1–A8, anket katılımcısı R01–R42, özellik değerlendiricisi E01–E10). Yeni kod yalnız `data/anon/`'u okur. Karar (kullanıcı, 2026-12-01): **temiz yeni repo** — ad taşıyan dosyalar yeni repoya girmez (plans/duzeltme K-1, f0-05); yayından önce `uv run python -m kyokushinai.leakcheck <klasör>` 0 bulgu vermelidir. Bu takma adlandırmadır, tam anonimlik değil: derece tablosu (yıl, sıklet, sıra) sporcuyu tanıyan birine kimliği ele verebilir. |
+| 6 | **Kişisel veri:** ham `data/*.csv`, özgün notebook'lar ve çıktıları gerçek sporcu ve katılımcı adları ile zaman damgaları taşır. Yeni dosyaya, teste, dokümana, plana, commit mesajına gerçek ad **yazılmaz**; takma kimlik kullanılır (sporcu A1–A8, anket katılımcısı R01–R42, özellik değerlendiricisi E01–E10). Yeni kod yalnız `data/anon/`'u okur. Karar (kullanıcı, 2026-12-01): **temiz yeni repo** — ad taşıyan dosyalar yeni repoya girmez (plans/_arsiv/duzeltme K-1, f0-05); yayından önce `uv run python -m kyokushinai.leakcheck <klasör>` 0 bulgu vermelidir. Bu takma adlandırmadır, tam anonimlik değil: derece tablosu (yıl, sıklet, sıra) sporcuyu tanıyan birine kimliği ele verebilir. |
 | 7 | **Olumsuz sonuç sonuçtur.** Model tabanı geçemiyorsa ya da RL basit aramayı geçemiyorsa bu yazılır; metrik, bölme ya da tohum sonucu güzelleştirmek için değiştirilmez. |
 | 8 | **İddia sınırı:** "gerçek turnuvada kullanıldı", "seyirci sayısını artırdı" gibi cümleler kanıtı olmadan hiçbir dosyaya girmez. Projede seyirci verisi yoktur; hedef anketle ölçülen seyir zevkidir. |
 

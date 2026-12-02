@@ -1,11 +1,11 @@
 # duzeltme
 
-**Durum:** Faz 0–3 tamamlandı (2026-12-02); Faz 4 (Space of Tournament, ayrı repo) karar bekliyor  ·  **Sahip:** zekiyasin  ·  **Başlangıç:** 2026-12-01
+**Durum:** bitti — Faz 0–3 tamamlandı ve arşivlendi (2026-12-02); Faz 4 (Space of Tournament, ayrı repo) ayrı planda değerlendirilecek  ·  **Sahip:** zekiyasin  ·  **Başlangıç:** 2026-12-01
 
 ## Amaç
 
 Özgün ders notebook'u çalışıyor görünüyor ama ölçtüğü şey iddia ettiği şey değil
-([docs/mevcut-durum.md](../../docs/mevcut-durum.md)). Bu plan projeyi savunulabilir hâle getirir:
+([docs/mevcut-durum.md](../../../docs/mevcut-durum.md)). Bu plan projeyi savunulabilir hâle getirir:
 gerçek anket puanını öğrenen ve dürüstçe değerlendirilen bir model, tek ve doğru bir amaç
 fonksiyonu, kesin optimuma karşı sınanmış çözücüler ve çalışan bir RL ajanı. Sonuç iyi de çıksa
 kötü de çıksa ölçümüyle yazılır (AGENTS §5 #7). Başarılı olursa aynı fikir Space of Tournament'a
@@ -19,7 +19,7 @@ Açık karar yok.
 
 | # | Karar | Tarih |
 |---|---|---|
-| K-1 | **Temiz yeni repo.** Gerçek ad taşıyan hiçbir dosya yeni repoya girmez: ham `data/*.csv`, özgün notebook'lar, kökteki ve `output/` / `athlete_pair_data/` altındaki çıktılar, `proje grafik/`, PDF rapor. Yeni repoya giren veri yalnız `data/anon/`. Özgün notebook'un ne yaptığı [docs/mevcut-durum.md](../../docs/mevcut-durum.md)'de kayıtlı. | kullanıcı, 2026-12-01 |
+| K-1 | **Temiz yeni repo.** Gerçek ad taşıyan hiçbir dosya yeni repoya girmez: ham `data/*.csv`, özgün notebook'lar, kökteki ve `output/` / `athlete_pair_data/` altındaki çıktılar, `proje grafik/`, PDF rapor. Yeni repoya giren veri yalnız `data/anon/`. Özgün notebook'un ne yaptığı [docs/mevcut-durum.md](../../../docs/mevcut-durum.md)'de kayıtlı. | kullanıcı, 2026-12-01 |
 | K-4 | Eski GitHub reposu `KyokushinAI-legacy` adıyla **private arşiv** oldu; bu repo `KyokushinAI` adını aldı. Yereldeki karşılığı `~/Desktop/KyokushinAI-legacy`. | kullanıcı, 2026-12-01 |
 | K-2 | Python 3.12 (`.python-version`). PyTorch bu sürümde **denenmedi**; Faz 3'te `uv add torch` ile doğrulanır. | 2026-12-01 |
 | K-3 | Faz 3'te RL: **önce kendi maskeli DQN'imiz** (PyTorch; özgün kodun düzeltilmişi), **sonra** karşılaştırma için sb3-contrib MaskablePPO. | kullanıcı, 2026-12-01 |

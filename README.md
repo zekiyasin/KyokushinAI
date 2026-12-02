@@ -100,10 +100,16 @@ uv run python -m kyokushinai.recommend recommend --athletes A1,A2,A3,A4,A5,A6 --
 uv run python -m kyokushinai.recommend score --bracket "((A1 A2) (A4 A7)) ((A3 A5) (A6 A8))"
 ```
 
+Launch the interactive Bracket Studio & Experiment Showcase in your browser:
+
+```bash
+uv run python -m kyokushinai.ui --open
+```
+
 For new participants not in `A1`–`A8`, pass `--participants participants.csv` (uses `ridge/all` if
 weight and results are given, otherwise `ridge/overall`). All experiment commands are in
 [docs/runbook.md](docs/runbook.md) and the plan is in
-[plans/duzeltme/README.md](plans/duzeltme/README.md).
+[plans/_arsiv/duzeltme/README.md](plans/_arsiv/duzeltme/README.md).
 
 ## Repository conventions
 

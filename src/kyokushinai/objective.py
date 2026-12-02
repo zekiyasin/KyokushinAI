@@ -199,6 +199,20 @@ def doubling_weights(n: int) -> tuple[float, ...]:
     return tuple(float(2**r) for r in range(_n_rounds(bracket_size(n))))
 
 
+@dataclass(frozen=True)
+class MatchNode:
+    """Node-level expectations and advancing probabilities inside a tournament bracket."""
+
+    round_index: int
+    match_index: int
+    is_bye: bool
+    expected_enjoyment: float
+    weighted_enjoyment: float
+    left_probs: tuple[tuple[str, float], ...]
+    right_probs: tuple[tuple[str, float], ...]
+    advance_probs: tuple[tuple[str, float], ...]
+
+
 @dataclass(frozen=True, eq=False)
 class Problem:
     """Pre-indexed objective. ``enjoyment[i, j]`` / ``win[i, j]`` refer to ``athletes[i]``,
@@ -358,6 +372,65 @@ class Problem:
     def score(self, bracket: Sequence[str]) -> float:
         """THE objective: round-weighted expected total enjoyment of the bracket's matches."""
         return float(sum(self.breakdown(bracket)))
+
+    def tree_nodes(self, bracket: Sequence[str]) -> tuple[tuple[MatchNode, ...], ...]:
+        """Exact per-node expected enjoyment and advancing probabilities for every round."""
+        order = self.indices(bracket)
+        n = self.n
+        m = self._n_slots
+        e, w = self._e_pad, self._w_pad
+        reach = np.ones(m, dtype="float64")
+        rounds: list[tuple[MatchNode, ...]] = []
+        half = 1
+
+        def _sorted_probs(
+            indices_arr: np.ndarray, probs_arr: np.ndarray
+        ) -> tuple[tuple[str, float], ...]:
+            items = [
+                (self.athletes[int(idx)], float(pr))
+                for idx, pr in zip(indices_arr, probs_arr, strict=True)
+                if int(idx) < n and pr > 1e-12
+            ]
+            items.sort(key=lambda kv: (-kv[1], _sort_key(kv[0])))
+            return tuple(items)
+
+        for r_idx, weight in enumerate(self.round_weights, start=1):
+            matches = m // (2 * half)
+            slots = order.reshape(matches, 2, half)
+            left, right = slots[:, 0, :], slots[:, 1, :]
+            p = reach.reshape(matches, 2, half)
+            p_left, p_right = p[:, 0, :], p[:, 1, :]
+            e_block = e[left[:, :, None], right[:, None, :]]
+            match_values = np.einsum("ms,mst,mt->m", p_left, e_block, p_right)
+            beat_right = np.einsum("mst,mt->ms", w[left[:, :, None], right[:, None, :]], p_right)
+            beat_left = np.einsum("mts,ms->mt", w[right[:, :, None], left[:, None, :]], p_left)
+            adv_left = p_left * beat_right
+            adv_right = p_right * beat_left
+
+            nodes: list[MatchNode] = []
+            for m_idx in range(matches):
+                is_bye = r_idx == 1 and (
+                    int(left[m_idx, 0]) >= n or int(right[m_idx, 0]) >= n
+                )
+                raw_e = 0.0 if is_bye else float(match_values[m_idx])
+                adv_idx = np.concatenate((left[m_idx], right[m_idx]))
+                adv_pr = np.concatenate((adv_left[m_idx], adv_right[m_idx]))
+                nodes.append(
+                    MatchNode(
+                        round_index=r_idx,
+                        match_index=m_idx,
+                        is_bye=is_bye,
+                        expected_enjoyment=raw_e,
+                        weighted_enjoyment=float(weight) * raw_e,
+                        left_probs=_sorted_probs(left[m_idx], p_left[m_idx]),
+                        right_probs=_sorted_probs(right[m_idx], p_right[m_idx]),
+                        advance_probs=_sorted_probs(adv_idx, adv_pr),
+                    )
+                )
+            rounds.append(tuple(nodes))
+            reach = np.stack((adv_left, adv_right), axis=1).reshape(m)
+            half *= 2
+        return tuple(rounds)
 
 
 def make_problem(

@@ -29,4 +29,8 @@ Kurallar: [../AGENTS.md](../AGENTS.md) §9.
 
 ## Açık planlar
 
-- [duzeltme](duzeltme/README.md) — özgün notebook'un yöntem hatalarını düzeltip projeyi pakete çevirme.
+Açık plan yok.
+
+## Arşiv
+
+- [duzeltme](_arsiv/duzeltme/README.md) — özgün notebook'un yöntem hatalarını düzeltip projeyi pakete çevirme (Faz 0–3 tamamlandı, 2026-12-02).

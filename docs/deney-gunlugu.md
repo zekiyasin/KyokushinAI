@@ -267,7 +267,7 @@ Ortak notlar (D-6 … D-9, Faz 2):
 
 - **Soru:** Bay (bye) desteği eklendikten sonra `N=8` sonucu değişmeden korunuyor mu; gerçek anket alt kümesinde (`N=6`, 2 bay) kısıtsız ve seri başı (`A1,A2`) bay önceliğiyle kura puanları nasıl?
 - **Komut:** `uv run python -m kyokushinai.recommend recommend`, `uv run python -m kyokushinai.recommend score --bracket "((A1 A2) (A4 A7)) ((A3 A5) (A6 A8))"`, `uv run python -m kyokushinai.recommend recommend --athletes A1,A2,A3,A4,A5,A6` ve `--seeds A1,A2`
-- **Commit / veri:** `ded3554` + commit edilmemiş çalışma ağacı · `data/anon/` (`survey_mean`, K-6)
+- **Commit / veri:** `f4d959b` · `data/anon/` (`survey_mean`, K-6)
 - **Tohum(lar):** yok (N <= 8 için tam arama deterministiktir)
 - **Bölme / protokol:** bölme yok; `k=2` (varsayım, K-7), eşit tur ağırlığı (K-8). Çıktılar **seyir zevki vekil (proxy) puanıdır** (K-10); seyirci sayısı tahmin edilmez.
 - **Taban:** rastgele geçerli kura (tam arama ortalaması; N=8'de 315 kura, N=6 kısıtsızda 135 kura, N=6 `seeds=A1,A2`'de 6 kura)
@@ -281,7 +281,7 @@ Ortak notlar (D-6 … D-9, Faz 2):
 
 - **Soru:** Maskeli Double-DQN (`masked_dqn`) ve `sb3-contrib` `MaskablePPO`, gerçek `N=8` (`A1–A8`) üzerinde geçersiz aksiyon üretmeden tam arama optimumunu (`28.154561`) bulabiliyor mu ve sezgisellere göre ne kadar sürüyor?
 - **Komut:** `uv run python -m kyokushinai.rl_benchmark --part A`
-- **Commit / veri:** `ded3554` + commit edilmemiş çalışma ağacı · `data/anon/` (`survey_mean`, K-6)
+- **Commit / veri:** `f4d959b` · `data/anon/` (`survey_mean`, K-6)
 - **Tohum(lar):** `0..9` (`n = 10` tohum); bütçe `150` ve `500` (`Problem.score_indices` çağrısı)
 - **Bölme / protokol:** bölme yok; `k=2` (varsayım, K-7), eşit tur ağırlığı (K-8). Tek bir sabit `Problem` üzerinde örnek içi kura araması. Tüm hiperparametreler koşudan önce sabitlendi.
 - **Taban:** `exhaustive_search` optimumu `28.154561` (rastgele kura ortalaması `27.265442`); eşit bütçeli `random_search`, `hill_climb`, `simulated_annealing`
@@ -294,7 +294,7 @@ Ortak notlar (D-6 … D-9, Faz 2):
 
 - **Soru:** Örnek içi kura aramasında `masked_dqn` ve `maskable_ppo`, sentetik `N=16` ve `N=32`'de (`rho=0.7` ve `rho=0.0` duyarlılığı) hem eşit değerlendirme bütçesinde (`2 000` çağrı) hem eşit duvar saati süresinde `hill_climb` ve diğer sezgisellere göre nasıl performans gösteriyor? (**SENTETİK veri**)
 - **Komut:** `uv run python -m kyokushinai.rl_benchmark --part all` (Part B + Part C)
-- **Commit / veri:** `ded3554` + commit edilmemiş çalışma ağacı · **SENTETİK:** `SyntheticSpec(n, seed=s, rho=rho)`, `s = 0..4` (`n = 5` bağımsız örnek/hücre; akış `default_rng([n, s])`)
+- **Commit / veri:** `f4d959b` · **SENTETİK:** `SyntheticSpec(n, seed=s, rho=rho)`, `s = 0..4` (`n = 5` bağımsız örnek/hücre; akış `default_rng([n, s])`)
 - **Tohum(lar):** örnek tohumu = çözücü tohumu `0..4`; rastgele kura tabanı ayrı akışta `2 000` kura
 - **Bölme / protokol:** eşit değerlendirme bütçesi `2 000` (Part B, 4 hücre: `N ∈ {16, 32} × rho ∈ {0.7, 0.0}`); eşit duvar saati süresi `N=32, rho=0.7` üzerinde `masked_dqn` süresiyle (`5.55s`, Part C). Kesin optimum bilinmez; `k=2` varsayım (K-7).
 - **Taban:** rastgele kura (örnek başına `2 000` örneklem), eşit bütçeli `random_search` ve en güçlü sezgisel `hill_climb`

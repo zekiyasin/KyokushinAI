@@ -32,7 +32,7 @@ modelle koştuğunu final raporunda yaz. Orkestratörün kendisi oturumun modeli
 Brief'e kullanıcının sözünü, bilinen kısıtları, dokunulacağını sandığın dosyaları ve varsa plan
 dosyasının yolunu yaz. Plan zaten varsa ve "Bekleyen kararlar"ı kapalıysa bu adımı atla.
 
-Kullanıcı görev kimliği verdiyse (`f1-01` gibi) plan [plans/duzeltme/](../../../plans/duzeltme/README.md)'dedir;
+Kullanıcı görev kimliği verdiyse (`f1-01` gibi) ilgili iş planı `plans/<iş>/README.md` (tamamlanan düzeltme planı [plans/_arsiv/duzeltme/](../../../plans/_arsiv/duzeltme/README.md)) altındadır;
 görevin bağımlılıkları bitmemişse ya da bağlı olduğu karar (K-1 …) açıksa dağıtma, söyle.
 
 Dönen plan çok oturumluksa `plans/<iş-adı>/README.md`'ye yazılır (AGENTS §9).

@@ -54,3 +54,9 @@ uv run python -m kyokushinai.rl_benchmark --part A
 uv run python -m kyokushinai.rl_benchmark --part B
 uv run python -m kyokushinai.rl_benchmark --part all
 ```
+
+## Etkileşimli Görsel Arayüz (`ui`)
+
+```bash
+uv run python -m kyokushinai.ui --open
+```
